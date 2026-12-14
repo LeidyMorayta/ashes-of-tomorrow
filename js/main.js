@@ -92,7 +92,7 @@ function enterApp() {
   const navBar = h('nav', { class: 'app-nav' }, navEls);
   view = h('main', { class: 'view', id: 'view' });
   const demo = B.mode === 'demo' ? h('div', { class: 'demo-ribbon' }, 'MODO DEMO · los datos solo están en este navegador') : null;
-  root.replaceChildren(demo, header, navBar, view);
+  root.replaceChildren(...[demo, header, navBar, view].filter(Boolean));
 
   const refresh = () => {
     dayChip.replaceChildren(icon('hourglass', 16), ` Día ${day()}`);

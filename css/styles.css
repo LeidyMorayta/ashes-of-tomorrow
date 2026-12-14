@@ -284,6 +284,13 @@ label.inline { display: inline-flex; align-items: center; gap: .4rem; font-size:
 .bonus-ctl { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .3rem 0; font-size: .85rem; color: var(--gold); font-weight: 600; }
 .bonus-chip { display: inline-flex; align-items: center; gap: .3rem; margin: .3rem 0; padding: .15rem .6rem; border-radius: 99px; font-size: .82rem; font-weight: 600; color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
 
+.progress-block { margin: .8rem 0; padding: .9rem 1rem; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); border-radius: 16px; background: color-mix(in srgb, var(--gold) 7%, var(--panel2)); }
+.progress-block h3 { margin-top: 0; }
+.progress-block h4 { margin: 1rem 0 .4rem; font-family: var(--sans); letter-spacing: 0; text-transform: none; font-size: .95rem; display: flex; align-items: center; gap: .4rem; }
+.bonus-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: .5rem; }
+.bonus-cell { display: flex; align-items: center; justify-content: space-between; gap: .4rem; padding: .35rem .6rem; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.bonus-cell .stepper b { min-width: 1.2em; }
+
 /* Vista previa de Familias */
 .fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
 .fam { border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); padding: .2rem .9rem; }

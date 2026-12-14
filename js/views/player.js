@@ -31,7 +31,7 @@ function createCard() {
 // Monta una hoja que no se pisa mientras la estás editando.
 export function stableSheet(getChar, mode) {
   const box = h('div');
-  let el = null; let version = null; let none = false;
+  let el = null; let version = null; let none = false; let warned = false;
   const draw = () => {
     if (!S.ready) { box.replaceChildren(h('p', { class: 'muted' }, 'Cargando…')); return; }
     const c = getChar();
@@ -40,8 +40,13 @@ export function stableSheet(getChar, mode) {
       return;
     }
     none = false;
-    const ver = JSON.stringify([c.id, c.updatedAt, c.familia, c.locked, c.styleName, c.styleTrait, c.styleFlaw, c.hpMaxOverride, c.isTribute, c.faction, c.playerVisible, c.level, c.attrBonus, c.extraTricks]);
-    if (el && el.isDirty && el.isDirty()) return;
+    const { photo, ...rest } = c;
+    const ver = JSON.stringify(rest) + (photo ? photo.length : 0);
+    if (el && el.isDirty && el.isDirty()) {
+      if (ver !== version && !warned) { warned = true; toast('Tu DM cambió algo en tu hoja. Guarda lo tuyo y se actualizará.', { icon: 'crown', ms: 6000 }); }
+      return;
+    }
+    warned = false;
     if (ver !== version) { version = ver; el = sheetView(c, mode); box.replaceChildren(el); }
   };
   draw();

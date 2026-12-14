@@ -7,6 +7,7 @@ import { stableSheet } from './player.js';
 import { itemForm, itemRow, backpackSummary, vitals, woundsList, fmtKg } from './shared.js';
 import {
   DISTRITOS, FACCIONES, HERIDAS, STATUS, PREGUNTAS, hpMaxOf, defaultState, capacityOf, weightOf,
+  ATTRS, levelOf, trickProgress, attrBonusOf, MAX_TRICKS,
 } from '../data/game.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
@@ -80,6 +81,7 @@ function charCard(c) {
       h('small', null, [d ? `D${d.n}` : null, c.oficio, c.kind === 'npc' ? c.faction : null].filter(Boolean).join(' · ') || (c.kind === 'pj' ? 'Jugador' : 'NPC')),
       h('div', { class: 'tags' },
         h('span', { class: 'badge ' + (c.kind === 'pj' ? 'gold' : '') }, c.kind === 'pj' ? 'Jugador' : 'NPC'),
+        h('span', { class: 'badge' }, `Nivel ${levelOf(c)}`),
         c.isTribute ? h('span', { class: 'badge' }, 'Tributo') : null,
         dead ? h('span', { class: 'badge warn' }, 'Caído') : null,
         c.kind === 'pj' && !familiaSet(c) ? h('span', { class: 'badge warn' }, 'Sin Familia') : null)),
@@ -240,6 +242,48 @@ async function approveItem(it) {
   toast(`${it.name} aprobado para ${c.name}.`, { icon: 'check' });
 }
 
+// Cambios directos sobre el personaje (llegan al instante a la hoja del jugador).
+const setChar = async (id, patch) => {
+  try { await B.db.update('characters/' + id, patch); }
+  catch (e) { toast('No se pudo guardar: ' + e.message, { kind: 'error' }); }
+};
+
+function progressBlock(c) {
+  const lvl = levelOf(c);
+  const pr = trickProgress(c);
+  const bonus = c.attrBonus || {};
+  const extras = c.extraTricks || [];
+  const nm = h('input', { type: 'text', placeholder: 'Nombre del truco' });
+  const og = h('input', { type: 'text', placeholder: 'De quién viene (opcional)' });
+  const ds = h('textarea', { rows: 2, placeholder: 'Qué hace' });
+  const grant = () => {
+    if (!nm.value.trim()) { toast('Ponle nombre al truco.', { kind: 'error' }); return; }
+    const item = { id: Math.random().toString(36).slice(2, 8), name: nm.value.trim(), origin: og.value.trim(), desc: ds.value.trim() };
+    setChar(c.id, { extraTricks: [...extras, item] });
+    toast(`${item.name} concedido a ${c.name || 'este personaje'}.`, { icon: 'torch' });
+    nm.value = ''; og.value = ''; ds.value = '';
+  };
+  return h('div', { class: 'progress-block' },
+    h('h3', null, icon('crown', 16), ' Progreso del personaje'),
+    h('div', { class: 'ctl-row' },
+      h('span', { class: 'ctl-lbl' }, icon('crown', 16), ' Nivel'),
+      stepper(lvl, { min: 1, max: 20, onChange: (v) => setChar(c.id, { level: v }) })),
+    h('small', { class: 'muted' }, pr.picks
+      ? `Trucos: ${pr.count} de ${MAX_TRICKS} · elecciones de nivel: ${pr.picks} (${pr.used} usadas, ${Math.max(0, pr.left)} libres).`
+      : `Trucos: ${pr.count} de ${MAX_TRICKS} · al nivel 5 gana su primera elección (truco nuevo o mejora).`),
+    h('h4', null, 'Bono de características (se suma a lo que tiene)'),
+    h('div', { class: 'bonus-grid' }, ATTRS.map((a) => h('div', { class: 'bonus-cell' },
+      h('b', null, a.k),
+      stepper(attrBonusOf(c, a.k), { min: 0, max: 10, onChange: (v) => setChar(c.id, { attrBonus: { ...bonus, [a.k]: v } }) })))),
+    h('h4', null, icon('torch', 16), ' Trucos especiales'),
+    extras.length ? h('ul', { class: 'items' }, extras.map((x) => h('li', { class: 'item' },
+      h('div', { class: 'item-main' }, h('b', null, x.name), x.origin ? h('small', null, `De: ${x.origin}`) : null, x.desc ? h('small', null, x.desc) : null),
+      h('button', { class: 'icon-btn', type: 'button', title: 'Quitar', onclick: () => setChar(c.id, { extraTricks: extras.filter((y) => y.id !== x.id) }) }, icon('trash', 14)))))
+      : h('p', { class: 'muted small' }, 'Ninguno todavía.'),
+    h('div', { class: 'extra-form' }, nm, og, ds,
+      h('button', { type: 'button', class: 'btn small', onclick: grant }, icon('plus', 14), ' Conceder truco especial')));
+}
+
 function sessionCard(c, { full = false } = {}) {
   const st = S.states[c.id];
   if (!st) {
@@ -280,6 +324,7 @@ function sessionCard(c, { full = false } = {}) {
       h('button', { class: 'btn small', type: 'button', onclick: () => rest(0.25) }, icon('sun', 14), ' Descanso corto (+¼ PG, recarga trucos)'),
       h('button', { class: 'btn small', type: 'button', onclick: () => rest(0.5) }, icon('moon', 14), ' Descanso largo (+½ PG, recarga trucos)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.gloryUsed, onchange: (e) => setState(c.id, { gloryUsed: e.target.checked }) }), 'Momento de Gloria usado')),
+    progressBlock(c),
     h('h3', null, icon('pulse', 16), ' Heridas graves'),
     woundsList(st, { onRemove: (wid) => setState(c.id, { wounds: (st.wounds || []).filter((w) => w.id !== wid) }) }),
     h('div', { class: 'add-wound' }, wSel, wCustom,
