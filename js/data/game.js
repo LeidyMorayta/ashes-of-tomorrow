@@ -218,8 +218,59 @@ export const BASE_TRICKS = 3;      // trucos con los que se empieza (nivel 3)
 export const MAX_TRICKS = 6;       // tope de trucos aprendidos
 export const START_LEVEL = 3;
 export const levelOf = (c) => Math.max(1, Number(c && c.level) || START_LEVEL);
-// Cada 5 niveles (5, 10, 15…) se gana UNA elección: aprender un truco nuevo O mejorar uno que ya tienes.
-export const picksAt = (level) => Math.floor(level / 5);
+// ---------- tabla de premios por nivel (la edita el DM en la pestaña "Niveles") ----------
+// hp: PG máximos extra · skills: habilidades extra que puede elegir · attr: puntos de característica que el DM reparte
+// prof: sube el bono de competencia · trick: una elección (truco nuevo O mejora de uno que ya tiene)
+export const DEFAULT_REWARDS = [
+  { lvl: 4, hp: 0, skills: 0, attr: 1, prof: 0, trick: false, note: '' },
+  { lvl: 5, hp: 0, skills: 0, attr: 0, prof: 0, trick: true, note: '' },
+  { lvl: 6, hp: 3, skills: 0, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 7, hp: 0, skills: 1, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 8, hp: 0, skills: 0, attr: 1, prof: 0, trick: false, note: '' },
+  { lvl: 9, hp: 3, skills: 0, attr: 0, prof: 1, trick: false, note: '' },
+  { lvl: 10, hp: 0, skills: 0, attr: 0, prof: 0, trick: true, note: '' },
+  { lvl: 11, hp: 3, skills: 0, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 12, hp: 0, skills: 1, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 13, hp: 0, skills: 0, attr: 1, prof: 0, trick: false, note: '' },
+  { lvl: 14, hp: 3, skills: 0, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 15, hp: 0, skills: 0, attr: 0, prof: 0, trick: true, note: '' },
+  { lvl: 16, hp: 0, skills: 0, attr: 1, prof: 0, trick: false, note: '' },
+  { lvl: 17, hp: 3, skills: 0, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 18, hp: 0, skills: 1, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 19, hp: 3, skills: 0, attr: 0, prof: 0, trick: false, note: '' },
+  { lvl: 20, hp: 0, skills: 0, attr: 1, prof: 0, trick: true, note: '' },
+];
+let REWARD_TABLE = DEFAULT_REWARDS;
+export const normalizeRewards = (rows) => (Array.isArray(rows) && rows.length
+  ? rows.map((r) => ({
+    lvl: Number(r.lvl) || 0, hp: Number(r.hp) || 0, skills: Number(r.skills) || 0, attr: Number(r.attr) || 0,
+    prof: Number(r.prof) || 0, trick: !!r.trick, note: String(r.note || ''),
+  })).filter((r) => r.lvl > 0).sort((a, b) => a.lvl - b.lvl)
+  : DEFAULT_REWARDS);
+export const setRewardTable = (rows) => { REWARD_TABLE = normalizeRewards(rows); };
+export const getRewardTable = () => REWARD_TABLE;
+// Lo acumulado hasta un nivel (incluido).
+export function gainsAt(level) {
+  const g = { hp: 0, skills: 0, attr: 0, prof: 0, trick: 0 };
+  REWARD_TABLE.filter((r) => r.lvl <= level).forEach((r) => {
+    g.hp += r.hp; g.skills += r.skills; g.attr += r.attr; g.prof += r.prof; if (r.trick) g.trick += 1;
+  });
+  return g;
+}
+export const picksAt = (level) => gainsAt(level).trick;
+export const rewardRow = (level) => REWARD_TABLE.find((r) => r.lvl === level) || null;
+export const nextTrickLevel = (level) => { const r = REWARD_TABLE.find((x) => x.trick && x.lvl > level); return r ? r.lvl : null; };
+export function rewardText(r) {
+  if (!r) return 'Nada especial.';
+  const p = [];
+  if (r.hp) p.push(`+${r.hp} PG máximos`);
+  if (r.skills) p.push(`${r.skills} habilidad${r.skills > 1 ? 'es' : ''} extra`);
+  if (r.attr) p.push(`+${r.attr} a una característica (la reparte el DM)`);
+  if (r.prof) p.push(`bono de competencia +${r.prof}`);
+  if (r.trick) p.push('una elección de truco (nuevo o mejora)');
+  if (r.note) p.push(r.note);
+  return p.length ? p.join(' · ') : 'Nada especial.';
+}
 // Un truco mejorado se guarda con un "+" al final del nombre.
 export const isUp = (t) => String(t).endsWith('+');
 export const baseTrick = (t) => (isUp(t) ? String(t).slice(0, -1) : String(t));
@@ -231,6 +282,7 @@ export const nextUnlock = (f, level) => {
   const higher = f.tricks.map(trickLevel).filter((n) => n > level);
   return higher.length ? Math.min(...higher) : null;
 };
+export const profOf = (c) => PROF + gainsAt(levelOf(c)).prof;
 export function trickProgress(c) {
   const lvl = levelOf(c); const tr = c.tricks || [];
   const ups = tr.filter(isUp).length;
@@ -304,13 +356,14 @@ export const PREGUNTAS = [
 
 // ---------- cálculos ----------
 export const familiaOf = (c) => FAMILIAS[c.familia] || null;
+export const skillPicksOf = (c) => { const f = FAMILIAS[c.familia]; return f ? Math.min(f.skills.length, f.pick + gainsAt(levelOf(c)).skills) : 0; };
 
 export function hpMaxOf(c) {
   if (c.hpMaxOverride != null && c.hpMaxOverride !== '') return Number(c.hpMaxOverride);
   const f = familiaOf(c);
   if (!f) return null;
   const con = attrTotal(c, 'CON') != null ? modOf(attrTotal(c, 'CON')) : 0;
-  return (f.die === 10 ? 22 : 18) + 3 * con + (Number(c.district) === 12 ? 2 : 0);
+  return (f.die === 10 ? 22 : 18) + 3 * con + (Number(c.district) === 12 ? 2 : 0) + gainsAt(levelOf(c)).hp;
 }
 
 export function effSaves(c) {

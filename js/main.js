@@ -8,7 +8,7 @@ import { showCannon, showDayEnd, showNight, hideNight } from './ui/overlay.js';
 import { renderAuth, renderProfileSetup, renderPending, renderFatal } from './views/auth.js';
 import { mySheetPage, storyPage, sessionPage, backpackPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
 import { dmCharactersPage, dmCharacterPage, dmSessionPage, dmAutomation } from './views/dm.js';
-import { dmNotesPage, dmRulesPage, dmSecretNotesPage, dmManualPage, dmUsersPage } from './views/dm2.js';
+import { dmNotesPage, dmRulesPage, dmSecretNotesPage, dmManualPage, dmUsersPage, dmLevelsPage } from './views/dm2.js';
 
 const root = document.getElementById('app');
 document.title = APP_NAME;
@@ -63,6 +63,7 @@ const PLAYER_NAV = [
 const DM_NAV = [
   ['#/dm/personajes', 'Personajes', 'users', /^#\/dm\/(personajes|p\/)/],
   ['#/dm/sesion', 'Sesión', 'heart', /^#\/dm\/sesion/],
+  ['#/dm/niveles', 'Niveles', 'star', /^#\/dm\/niveles/],
   ['#/dm/notas', 'Notas', 'note', /^#\/dm\/notas/],
   ['#/dm/reglas', 'Reglas', 'scroll', /^#\/dm\/reglas/],
   ['#/dm/secretas', 'Notas secretas', 'envelope', /^#\/dm\/secretas/],
@@ -137,6 +138,7 @@ function route() {
       else if (p[1] === 'p' && p[2]) node = dmCharacterPage(p[2], p[3] || 'hoja');
       else if (p[1] === 'sesion') node = dmSessionPage();
       else if (p[1] === 'notas') node = dmNotesPage(p[2]);
+      else if (p[1] === 'niveles') node = dmLevelsPage();
       else if (p[1] === 'reglas') node = dmRulesPage();
       else if (p[1] === 'secretas') node = dmSecretNotesPage();
       else if (p[1] === 'manual') node = dmManualPage();

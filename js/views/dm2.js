@@ -3,6 +3,7 @@ import { h, icon, field, modal, toast, confirmBox, richText } from '../ui/dom.js
 import { live } from '../ui/live.js';
 import { B } from '../store/backend.js';
 import { S, day, emit, isMaster, addCleanup, onChange } from '../state.js';
+import { DEFAULT_REWARDS, getRewardTable, normalizeRewards, rewardText } from '../data/game.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
 const pageTitle = (t, sub, ...extra) => h('div', { class: 'page-title' }, h('div', null, h('h1', null, t), sub ? h('p', { class: 'muted' }, sub) : null), h('div', { class: 'page-actions' }, extra));
@@ -225,4 +226,81 @@ export function dmUsersPage() {
     }));
   });
   return h('div', null, pageTitle('Usuarios', 'Quién tiene acceso a la mesa.'), codeBox, h('h2', { class: 'sec-title' }, icon('users', 20), ' Perfiles'), list);
+}
+
+// ---------- Tabla de niveles (premios por nivel) ----------
+export function dmLevelsPage() {
+  let rows = getRewardTable().map((r) => ({ ...r }));
+  let dirty = false;
+  const status = h('span', { class: 'save-status' });
+  const markDirty = () => { dirty = true; status.textContent = 'Cambios sin guardar'; status.classList.add('warn'); drawSums(); };
+  function cumulative(upTo) {
+    const g = { hp: 0, skills: 0, attr: 0, prof: 0, trick: 0 };
+    rows.filter((r) => r.lvl <= upTo).forEach((r) => { g.hp += r.hp; g.skills += r.skills; g.attr += r.attr; g.prof += r.prof; if (r.trick) g.trick += 1; });
+    return g;
+  }
+  const acc = (r) => {
+    const g = cumulative(r.lvl); const p = [];
+    if (g.hp) p.push(`+${g.hp} PG`); if (g.skills) p.push(`+${g.skills} hab.`); if (g.attr) p.push(`+${g.attr} caract.`);
+    p.push(`comp. +${2 + g.prof}`); if (g.trick) p.push(`${g.trick} elec. truco`);
+    return p.join(' · ');
+  };
+  const accCells = {};
+  function drawSums() { rows.forEach((r) => { if (accCells[r.lvl]) accCells[r.lvl].textContent = acc(r); }); }
+
+  const num = (r, key, max = 20) => h('input', {
+    type: 'number', class: 'num', min: 0, max, value: r[key] || '', placeholder: '0',
+    oninput: (e) => { r[key] = Math.max(0, Number(e.target.value) || 0); markDirty(); },
+  });
+  const holder = h('div', { class: 'levels-wrap' });
+  function build() {
+    Object.keys(accCells).forEach((k) => delete accCells[k]);
+    const head = h('thead', null, h('tr', null, ['Nivel', 'PG máx.', 'Habilidad extra', '+Caract.', 'Competencia', 'Elección de truco', 'Nota (la ves tú)', 'Acumulado'].map((t) => h('th', null, t))));
+    const body = h('tbody', null, rows.map((r) => {
+      const cell = h('td', { class: 'acc' }, acc(r)); accCells[r.lvl] = cell;
+      return h('tr', null,
+        h('th', null, `Nivel ${r.lvl}`),
+        h('td', null, num(r, 'hp')), h('td', null, num(r, 'skills', 3)), h('td', null, num(r, 'attr', 3)), h('td', null, num(r, 'prof', 3)),
+        h('td', null, h('input', { type: 'checkbox', checked: r.trick, 'aria-label': `Elección de truco en el nivel ${r.lvl}`, onchange: (e) => { r.trick = e.target.checked; markDirty(); } })),
+        h('td', null, h('input', { type: 'text', value: r.note, placeholder: 'Opcional', oninput: (e) => { r.note = e.target.value; markDirty(); } })),
+        cell);
+    }));
+    holder.replaceChildren(h('table', { class: 'levels-table' }, head, body));
+  }
+  build();
+
+  const save = h('button', {
+    class: 'btn primary', type: 'button',
+    onclick: async () => {
+      save.disabled = true;
+      try {
+        await B.db.set('game/rewards', { rows: normalizeRewards(rows), updatedAt: Date.now() });
+        dirty = false; status.textContent = 'Guardado ✓'; status.classList.remove('warn');
+        toast('Tabla de niveles guardada. Ya aplica a todos los personajes.', { icon: 'check' });
+      } catch (e) { toast('No se pudo guardar: ' + e.message, { kind: 'error' }); }
+      save.disabled = false;
+    },
+  }, icon('check', 18), ' Guardar tabla');
+  const reset = h('button', {
+    class: 'btn', type: 'button',
+    onclick: async () => {
+      if (!(await confirmBox('Se vuelve a la tabla original que vino con la página. No se guarda hasta que pulses “Guardar tabla”.', { ok: 'Restaurar', title: 'Valores originales' }))) return;
+      rows = DEFAULT_REWARDS.map((r) => ({ ...r }));
+      build(); markDirty();
+    },
+  }, 'Restaurar valores originales');
+
+  return h('div', null,
+    pageTitle('Niveles', 'Qué gana cada personaje al subir de nivel. Edita lo que quieras: se aplica a todos al instante.'),
+    h('section', { class: 'card' },
+      h('h2', null, icon('star', 20), ' Cómo funciona'),
+      h('ul', { class: 'help-list' },
+        h('li', null, h('b', null, 'PG máx.: '), 'se suman a la vida máxima del personaje. Al subirle el nivel en Sesión, su vida actual sube lo mismo.'),
+        h('li', null, h('b', null, 'Habilidad extra: '), 'le deja elegir una habilidad más (de las de su Familia).'),
+        h('li', null, h('b', null, '+Característica: '), 'puntos que tú repartes en Sesión → Progreso del personaje → Bono de características.'),
+        h('li', null, h('b', null, 'Competencia: '), 'sube el bono que suman sus habilidades (empieza en +2).'),
+        h('li', null, h('b', null, 'Elección de truco: '), 'ese nivel gana una elección: aprender un truco nuevo (máximo 6) o mejorar uno que ya tiene.'),
+        h('li', null, 'Los niveles 1 a 3 no dan premios: todos empiezan en el nivel 3.'))),
+    h('section', { class: 'card' }, holder,
+      h('div', { class: 'savebar inline' }, status, reset, save)));
 }

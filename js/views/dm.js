@@ -7,7 +7,7 @@ import { stableSheet } from './player.js';
 import { itemForm, itemRow, backpackSummary, vitals, woundsList, fmtKg } from './shared.js';
 import {
   DISTRITOS, FACCIONES, HERIDAS, STATUS, PREGUNTAS, hpMaxOf, defaultState, capacityOf, weightOf,
-  ATTRS, levelOf, trickProgress, attrBonusOf, MAX_TRICKS,
+  ATTRS, levelOf, trickProgress, attrBonusOf, MAX_TRICKS, gainsAt, rewardRow, rewardText, nextTrickLevel,
 } from '../data/game.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
@@ -248,7 +248,7 @@ const setChar = async (id, patch) => {
   catch (e) { toast('No se pudo guardar: ' + e.message, { kind: 'error' }); }
 };
 
-function progressBlock(c) {
+function progressBlock(c, st) {
   const lvl = levelOf(c);
   const pr = trickProgress(c);
   const bonus = c.attrBonus || {};
@@ -267,11 +267,27 @@ function progressBlock(c) {
     h('h3', null, icon('crown', 16), ' Progreso del personaje'),
     h('div', { class: 'ctl-row' },
       h('span', { class: 'ctl-lbl' }, icon('crown', 16), ' Nivel'),
-      stepper(lvl, { min: 1, max: 20, onChange: (v) => setChar(c.id, { level: v }) })),
+      stepper(lvl, {
+        min: 1, max: 20,
+        onChange: (v) => {
+          // Si el nivel cambia los PG máximos, la vida actual sube o baja lo mismo.
+          const oldMax = hpMaxOf(c); const newMax = hpMaxOf({ ...c, level: v });
+          setChar(c.id, { level: v });
+          if (st && oldMax != null && newMax != null && newMax !== oldMax) setState(c.id, { hp: Math.max(0, Math.min(newMax, (st.hp || 0) + (newMax - oldMax))) });
+        },
+      })),
+    h('small', { class: 'muted reward-line' }, h('b', null, `Nivel ${lvl} dio: `), rewardText(rewardRow(lvl))),
+    rewardRow(lvl + 1) ? h('small', { class: 'muted reward-line' }, h('b', null, `Al nivel ${lvl + 1}: `), rewardText(rewardRow(lvl + 1))) : null,
     h('small', { class: 'muted' }, pr.picks
       ? `Trucos: ${pr.count} de ${MAX_TRICKS} · elecciones de nivel: ${pr.picks} (${pr.used} usadas, ${Math.max(0, pr.left)} libres).`
-      : `Trucos: ${pr.count} de ${MAX_TRICKS} · al nivel 5 gana su primera elección (truco nuevo o mejora).`),
+      : `Trucos: ${pr.count} de ${MAX_TRICKS}${nextTrickLevel(lvl) ? ` · al nivel ${nextTrickLevel(lvl)} gana su primera elección (truco nuevo o mejora).` : '.'}`),
     h('h4', null, 'Bono de características (se suma a lo que tiene)'),
+    (() => {
+      const earned = gainsAt(lvl).attr;
+      const spent = ATTRS.reduce((n, a) => n + attrBonusOf(c, a.k), 0);
+      const free = earned - spent;
+      return h('small', { class: free > 0 ? 'warn-text' : 'muted' }, `Puntos ganados por nivel: ${earned} · repartidos: ${spent} · ${free > 0 ? `te faltan ${free} por repartir.` : free < 0 ? `repartiste ${-free} de más (está bien si fue a propósito).` : 'todo repartido.'}`);
+    })(),
     h('div', { class: 'bonus-grid' }, ATTRS.map((a) => h('div', { class: 'bonus-cell' },
       h('b', null, a.k),
       stepper(attrBonusOf(c, a.k), { min: 0, max: 10, onChange: (v) => setChar(c.id, { attrBonus: { ...bonus, [a.k]: v } }) })))),
@@ -324,7 +340,7 @@ function sessionCard(c, { full = false } = {}) {
       h('button', { class: 'btn small', type: 'button', onclick: () => rest(0.25) }, icon('sun', 14), ' Descanso corto (+¼ PG, recarga trucos)'),
       h('button', { class: 'btn small', type: 'button', onclick: () => rest(0.5) }, icon('moon', 14), ' Descanso largo (+½ PG, recarga trucos)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.gloryUsed, onchange: (e) => setState(c.id, { gloryUsed: e.target.checked }) }), 'Momento de Gloria usado')),
-    progressBlock(c),
+    progressBlock(c, st),
     h('h3', null, icon('pulse', 16), ' Heridas graves'),
     woundsList(st, { onRemove: (wid) => setState(c.id, { wounds: (st.wounds || []).filter((w) => w.id !== wid) }) }),
     h('div', { class: 'add-wound' }, wSel, wCustom,

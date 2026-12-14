@@ -1,5 +1,6 @@
 // Estado global de la sesión y suscripciones a la base de datos.
 import { B } from './store/backend.js';
+import { setRewardTable } from './data/game.js';
 
 export const S = {
   user: null, profile: null, meta: null, game: { day: 1 },
@@ -43,6 +44,7 @@ export function stopAll() {
     meta: null, game: { day: 1 }, chars: [], states: {}, items: [], notes: [], rules: [],
     users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, ready: false,
   });
+  setRewardTable(null);
 }
 
 // Detecta documentos nuevos (después de la primera carga) para disparar efectos.
@@ -65,6 +67,7 @@ export function startSession({ onEvent, onNote }) {
     w(B.db.watchCol(name, (list) => { S[key] = map ? map(list) : list; emit(); }, wheres));
 
   w(B.db.watchDoc('meta/app', (v) => { S.meta = v; emit(); }));
+  w(B.db.watchDoc('game/rewards', (v) => { setRewardTable(v && v.rows); emit(); }));
   w(B.db.watchDoc('game/state', (v) => { S.game = v || { day: 1, missing: true }; emit(); }));
   w(B.db.watchCol('events', diffWatcher(onEvent)));
   col('rules', 'rules', dm ? null : [['public', '==', true]]);

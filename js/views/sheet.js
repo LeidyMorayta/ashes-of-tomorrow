@@ -7,7 +7,7 @@ import {
   ATTRS, ARRAY_STD, modOf, fmtMod, PROF, SKILLS, FAMILIAS, FAMILIA_NAMES, TRUCOS, TRUCO_MEJORA, DISTRITOS,
   GENEROS, effSaves, hpMaxOf, familiaOf,
   BASE_TRICKS, MAX_TRICKS, levelOf, isUp, baseTrick, upTrick, trickLevel, trickPool, nextUnlock, trickProgress,
-  attrTotal, attrBonusOf,
+  attrTotal, attrBonusOf, profOf, skillPicksOf, gainsAt, nextTrickLevel, rewardRow, rewardText,
 } from '../data/game.js';
 
 const PLAYER_KEYS = ['name', 'alias', 'age', 'gender', 'district', 'gamesYear', 'oficio', 'appearance', 'voice',
@@ -117,10 +117,11 @@ export function sheetView(char, mode, { onSaved } = {}) {
   function drawStats() {
     const f = familiaOf(d);
     const chosen = SKILLS.filter((s) => d.skills[s.n] && (dm || (f && f.skills.includes(s.n)))).length;
+    const pickN = skillPicksOf(d); const prof = profOf(d);
     const saves = effSaves(d);
     put(statsHelp, 
-      h('span', null, h('b', null, 'Bono de competencia: '), `+${PROF}`),
-      h('span', null, h('b', null, 'Habilidades elegidas: '), f && !dm ? `${chosen} de ${f.pick}` : String(chosen)),
+      h('span', null, h('b', null, 'Bono de competencia: '), `+${prof}`),
+      h('span', null, h('b', null, 'Habilidades elegidas: '), f && !dm ? `${chosen} de ${pickN}` : String(chosen)),
       mode === 'player' ? h('span', { class: 'muted' }, 'Reparte 15, 14, 13, 12, 10 y 8, uno en cada característica. Después elige tus habilidades: solo ves las de tu Familia.') : null,
       h('span', { class: 'mod-table muted' }, 'Valor → Mod:  8 = −1 · 10 = 0 · 12-13 = +1 · 14-15 = +2'),
     );
@@ -151,13 +152,13 @@ export function sheetView(char, mode, { onSaved } = {}) {
       const skills = SKILLS.filter((s) => s.a === a.k && (dm || (f && f.skills.includes(s.n)))).map((s) => {
         const on = !!d.skills[s.n];
         const allowed = dm || (f && f.skills.includes(s.n));
-        const full = !dm && f && chosen >= f.pick;
+        const full = !dm && f && chosen >= pickN;
         const disabled = ro || (!on && (!allowed || full));
         return h('label', { class: 'check skill' + (on ? ' on' : '') + (!allowed && !dm ? ' off' : ''), title: s.d },
           h('input', {
             type: 'checkbox', checked: on, disabled,
             onchange: (e) => { d.skills[s.n] = e.target.checked; drawStats(); markDirty(); },
-          }), h('span', null, s.n), on ? h('em', null, fmtMod((mod ?? 0) + PROF)) : null);
+          }), h('span', null, s.n), on ? h('em', null, fmtMod((mod ?? 0) + prof)) : null);
       });
       const bonusCtl = bonus ? h('span', { class: 'bonus-chip', title: 'Mejora que da el DM' }, icon('star', 14), ` +${bonus} del DM${total != null ? ` · total ${total}` : ''}`) : null;
       return h('div', { class: 'attr-card' },
@@ -175,7 +176,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
   const stats = h('section', { class: 'card' },
     h('h2', null, icon('dice', 20), ' Características, salvaciones y habilidades'),
     h('p', { class: 'muted' }, me
-      ? 'Las HABILIDADES son en qué eres bueno de forma permanente: si la tienes marcada, sumas +2 cada vez que la tiras (Sigilo, Medicina, Persuasión…). Eliges 4 de las que ofrece tu Familia. La SALVACIÓN de cada característica aparece siempre; las dos de tu Familia ya vienen marcadas.'
+      ? 'Las HABILIDADES son en qué eres bueno de forma permanente: si la tienes marcada, sumas +2 cada vez que la tiras (Sigilo, Medicina, Persuasión…). Eliges 4 de las que ofrece tu Familia (más una por cada premio de nivel). La SALVACIÓN de cada característica aparece siempre; las dos de tu Familia ya vienen marcadas.'
       : dm
         ? 'Aquí marcas sus habilidades y salvaciones. Cada habilidad marcada suma +2. El jugador solo ve las de su Familia y elige 4; tú puedes marcar las que quieras. Las dos salvaciones de su Familia vienen marcadas solas.'
         : 'Cada habilidad marcada suma +2. Las salvaciones de su Familia vienen marcadas.'),
@@ -194,6 +195,8 @@ export function sheetView(char, mode, { onSaved } = {}) {
         h('p', null, h('b', null, 'Trucos (eliges 3): '), x.tricks.join(', ')));
     })));
 
+  const gainsLine = (c) => { const g = gainsAt(levelOf(c)); const p = []; if (g.hp) p.push(`+${g.hp} PG`); if (g.skills) p.push(`+${g.skills} habilidad`); if (g.attr) p.push(`+${g.attr} caract.`); if (g.prof) p.push(`comp. +${g.prof}`); return p.join(' · '); };
+
   // ---------- números fijos ----------
   const derivedBox = h('div', { class: 'derived' });
   function drawDerived() {
@@ -201,8 +204,8 @@ export function sheetView(char, mode, { onSaved } = {}) {
     const dist = DISTRITOS[Number(d.district)];
     put(derivedBox, 
       h('div', { class: 'stat' }, icon('heart', 26), h('small', null, 'PG máximos'), h('b', null, hp == null ? '—' : String(hp)), h('em', null, hp == null ? 'Cuando el DM te dé Familia' : '')),
-      h('div', { class: 'stat' }, icon('star', 26), h('small', null, 'Bono de competencia'), h('b', null, `+${PROF}`)),
-      h('div', { class: 'stat' }, icon('crown', 26), h('small', null, 'Nivel'), h('b', null, String(levelOf(d))), h('em', null, dm ? 'Se cambia en Sesión' : 'Lo sube el DM')),
+      h('div', { class: 'stat' }, icon('star', 26), h('small', null, 'Bono de competencia'), h('b', null, `+${profOf(d)}`), profOf(d) > 2 ? h('em', null, 'Mejorado por nivel') : null),
+      h('div', { class: 'stat' }, icon('crown', 26), h('small', null, 'Nivel'), h('b', null, String(levelOf(d))), h('em', null, dm ? 'Se cambia en Sesión' : 'Lo sube el DM'), levelOf(d) > 3 ? h('small', { class: 'gains' }, gainsLine(d)) : null),
       h('div', { class: 'stat wide' }, icon(dist ? dist.icon : 'laurel', 34), h('div', null, h('small', null, dist ? `Rasgo del Distrito ${dist.n} · ${dist.name}` : 'Rasgo de distrito'),
         h('b', { class: 'trait' }, dist ? dist.rasgo : tx('Elige tu distrito.', 'Sin distrito.')))),
     );
@@ -248,12 +251,12 @@ export function sheetView(char, mode, { onSaved } = {}) {
     const canUp = dm || pr.left > 0;
     const next = f ? nextUnlock(f, lvl) : null;
     const resumen = dm
-      ? h('p', { class: 'muted' }, `Nivel ${lvl} (lo cambias en la pestaña Sesión) · Trucos: ${d.tricks.length}. Aquí puedes marcar los que quieras; el jugador llega a un máximo de ${MAX_TRICKS} y cada 5 niveles elige entre uno nuevo o mejorar uno.`)
+      ? h('p', { class: 'muted' }, `Nivel ${lvl} (lo cambias en la pestaña Sesión) · Trucos: ${d.tricks.length}. Aquí puedes marcar los que quieras; el jugador llega a un máximo de ${MAX_TRICKS} y, en los niveles con elección de truco (tabla de la pestaña Niveles), elige entre uno nuevo o mejorar uno.`)
       : !me ? h('p', { class: 'muted' }, `Nivel ${lvl} · Trucos: ${d.tricks.length} de ${MAX_TRICKS}.`)
       : h('div', { class: 'trick-summary' },
         h('span', { class: 'badge gold' }, `Nivel ${lvl}`),
         h('span', null, freeBase ? ` Elige ${BASE_TRICKS - d.tricks.length} truco${BASE_TRICKS - d.tricks.length === 1 ? '' : 's'} para empezar.` : ` Trucos aprendidos: ${d.tricks.length} de ${MAX_TRICKS}.`),
-        pr.picks > 0 ? h('span', { class: pr.left > 0 ? 'good' : 'muted' }, pr.left > 0 ? ` · Tienes ${pr.left} elección${pr.left === 1 ? '' : 'es'} de nivel: aprende un truco nuevo O mejora uno (no las dos).` : ` · Ya usaste tus ${pr.picks} elección${pr.picks === 1 ? '' : 'es'} de nivel.`) : h('span', { class: 'muted' }, ' · Al nivel 5 podrás aprender uno nuevo o mejorar uno.'));
+        pr.picks > 0 ? h('span', { class: pr.left > 0 ? 'good' : 'muted' }, pr.left > 0 ? ` · Tienes ${pr.left} elección${pr.left === 1 ? '' : 'es'} de nivel: aprende un truco nuevo O mejora uno (no las dos).` : ` · Ya usaste tus ${pr.picks} elección${pr.picks === 1 ? '' : 'es'} de nivel.`) : h('span', { class: 'muted' }, ' · ' + (nextTrickLevel(lvl) ? `Al nivel ${nextTrickLevel(lvl)} podrás aprender uno nuevo o mejorar uno.` : 'Ya no hay más elecciones de truco.')));
     put(tricksBox, 
       resumen,
       h('div', { class: 'trick-grid' }, list.map((t) => {
@@ -274,7 +277,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
   }
   const tricks = h('section', { class: 'card' },
     h('h2', null, icon('flame', 20), ' Oficio y Trucos de Arena'),
-    h('p', { class: 'muted' }, tx('Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Empiezas con 3 y, cada 5 niveles, eliges entre aprender uno nuevo (máximo 6) o mejorar uno que ya tienes.', 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto. Empieza con 3 y, cada 5 niveles, elige entre aprender uno nuevo (máximo 6) o mejorar uno.')),
+    h('p', { class: 'muted' }, tx('Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Empiezas con 3 y, en ciertos niveles (el DM te avisa), eliges entre aprender uno nuevo (máximo 6) o mejorar uno que ya tienes.', 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto. Empieza con 3 y, en ciertos niveles, elige entre aprender uno nuevo (máximo 6) o mejorar uno.')),
     tricksBox);
   const extraSection = h('section', { class: 'card' },
     h('h2', null, icon('torch', 20), ' Trucos especiales'),
@@ -344,7 +347,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
     if (!d.history) m.push('historia oficial');
     if (!f) m.push('Familia (la dicta el DM)');
     else {
-      if (SKILLS.filter((s) => d.skills[s.n] && f.skills.includes(s.n)).length !== f.pick) m.push(`${f.pick} habilidades`);
+      if (SKILLS.filter((s) => d.skills[s.n] && f.skills.includes(s.n)).length !== skillPicksOf(d)) m.push(`${skillPicksOf(d)} habilidades`);
       if (d.tricks.length < BASE_TRICKS) m.push(`${BASE_TRICKS} trucos`);
     }
     return m;

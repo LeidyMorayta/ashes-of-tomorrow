@@ -5,7 +5,7 @@ import { B } from '../store/backend.js';
 import { S, myChar, charById, onChange, addCleanup, emit } from '../state.js';
 import { sheetView } from './sheet.js';
 import { itemForm, itemRow, backpackSummary, vitals, woundsList, baseAC } from './shared.js';
-import { PREGUNTAS, TRUCOS, TRUCO_MEJORA, DISTRITOS, isUp, baseTrick } from '../data/game.js';
+import { PREGUNTAS, TRUCOS, TRUCO_MEJORA, DISTRITOS, isUp, baseTrick, getRewardTable } from '../data/game.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
 const pageTitle = (t, sub) => h('div', { class: 'page-title' }, h('h1', null, t), sub ? h('p', { class: 'muted' }, sub) : null);
@@ -41,7 +41,7 @@ export function stableSheet(getChar, mode) {
     }
     none = false;
     const { photo, ...rest } = c;
-    const ver = JSON.stringify(rest) + (photo ? photo.length : 0);
+    const ver = JSON.stringify(rest) + (photo ? photo.length : 0) + JSON.stringify(getRewardTable());
     if (el && el.isDirty && el.isDirty()) {
       if (ver !== version && !warned) { warned = true; toast('Tu DM cambió algo en tu hoja. Guarda lo tuyo y se actualizará.', { icon: 'crown', ms: 6000 }); }
       return;
