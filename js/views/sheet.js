@@ -1,0 +1,313 @@
+// Hoja de personaje (jugador, DM y solo lectura). Una sola pieza para todos.
+import { h, icon, field, toast } from '../ui/dom.js';
+import { B } from '../store/backend.js';
+import { S } from '../state.js';
+import { resizePhoto } from '../ui/photo.js';
+import {
+  ATTRS, ARRAY_STD, modOf, fmtMod, PROF, SKILLS, FAMILIAS, FAMILIA_NAMES, TRUCOS, DISTRITOS,
+  GENEROS, effSaves, hpMaxOf, familiaOf,
+} from '../data/game.js';
+
+const PLAYER_KEYS = ['name', 'alias', 'age', 'gender', 'district', 'gamesYear', 'oficio', 'appearance', 'voice',
+  'photo', 'attrs', 'skills', 'tricks', 'history', 'relations', 'updatedAt'];
+const DM_KEYS = [...PLAYER_KEYS, 'familia', 'hpMaxOverride', 'faction', 'isTribute', 'playerVisible', 'locked',
+  'styleName', 'styleTrait', 'styleFlaw', 'saves'];
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/**
+ * mode: 'player' (edita lo suyo), 'dm' (edita todo), 'view' (solo lectura)
+ */
+export function sheetView(char, mode, { onSaved } = {}) {
+  const d = clone(char);
+  d.attrs = d.attrs || {}; d.skills = d.skills || {}; d.saves = d.saves || {};
+  d.tricks = d.tricks || []; d.relations = d.relations || {};
+  const dm = mode === 'dm';
+  const ro = mode === 'view' || (mode === 'player' && !!char.locked);
+  let isDirty = false;
+
+  const root = h('div', { class: 'sheet', 'data-district': d.district || null });
+  const statusMsg = h('span', { class: 'save-status' });
+  const markDirty = () => {
+    isDirty = true;
+    statusMsg.textContent = 'Cambios sin guardar';
+    statusMsg.classList.add('warn');
+    drawChecklist();
+  };
+  const setDistrictTheme = () => {
+    root.setAttribute('data-district', d.district || '');
+    if (mode === 'player') { if (d.district) document.body.setAttribute('data-district', d.district); else document.body.removeAttribute('data-district'); }
+  };
+
+  // ---------- cabecera ----------
+  const photoImg = () => (d.photo ? h('img', { src: d.photo, alt: '' }) : icon('user', 56));
+  const photoBox = h('div', { class: 'sheet-photo' }, photoImg());
+  const fileIn = h('input', {
+    type: 'file', accept: 'image/*', hidden: true,
+    onchange: async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { d.photo = await resizePhoto(f); photoBox.replaceChildren(photoImg()); markDirty(); }
+      catch (err) { toast(err.message, { kind: 'error' }); }
+    },
+  });
+  const photoBtn = ro ? null : h('button', { type: 'button', class: 'btn small', onclick: () => fileIn.click() }, icon('camera', 16), ' Foto');
+
+  const notices = h('div');
+  if (mode === 'player' && char.locked) notices.append(h('div', { class: 'notice' }, icon('lock', 18), ' Tu DM bloqueó esta hoja. Si necesitas un cambio, pídeselo.'));
+
+  // ---------- identidad ----------
+  const bind = (key, type = 'text', extra = {}) => h('input', {
+    type, value: d[key] ?? '', disabled: ro, ...extra,
+    oninput: (e) => { d[key] = type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value; markDirty(); },
+  });
+  const bindArea = (key, rows = 3, ph = '') => h('textarea', {
+    rows, placeholder: ph, disabled: ro, value: d[key] ?? '',
+    oninput: (e) => { d[key] = e.target.value; markDirty(); },
+  });
+
+  const districtSel = h('select', {
+    disabled: ro, onchange: (e) => { d.district = Number(e.target.value) || 0; setDistrictTheme(); drawDerived(); markDirty(); },
+  }, h('option', { value: '' }, '— elige —'),
+    DISTRITOS.slice(1).map((x) => h('option', { value: x.n, selected: Number(d.district) === x.n }, `Distrito ${x.n} · ${x.name}`)));
+
+  const genderList = h('datalist', { id: 'dl-gender' }, GENEROS.map((g) => h('option', { value: g })));
+
+  let familiaCtl;
+  if (dm) {
+    familiaCtl = h('select', {
+      onchange: (e) => { d.familia = e.target.value || null; drawStats(); drawTricks(); drawDerived(); markDirty(); },
+    }, h('option', { value: '' }, '— sin familia —'),
+      FAMILIA_NAMES.map((n) => h('option', { value: n, selected: d.familia === n }, `${n} (${FAMILIAS[n].ejemplos})`)));
+  } else {
+    familiaCtl = h('div', { class: 'readonly-box' }, d.familia ? d.familia : 'Pendiente: la dicta el DM');
+  }
+
+  const identity = h('section', { class: 'card' },
+    h('h2', null, icon('laurel', 20), ' Identidad'),
+    h('div', { class: 'identity-grid' },
+      h('div', { class: 'photo-col' }, photoBox, photoBtn, fileIn),
+      h('div', { class: 'form-grid' },
+        field('Nombre', bind('name')),
+        field('Apodo en la arena', bind('alias')),
+        field('Edad', bind('age', 'number', { min: 12, max: 99 })),
+        field('Género', bind('gender', 'text', { list: 'dl-gender', placeholder: 'Escríbelo como quieras' })),
+        field('Distrito', districtSel),
+        field('Año de tus Juegos', bind('gamesYear')),
+        field('Oficio', bind('oficio', 'text', { placeholder: 'Minero, médica de barco, estilista…' }), 'Qué hacías en tu distrito.'),
+        field('Familia de oficio', familiaCtl, dm ? 'Define habilidades, salvaciones, vida y trucos.' : 'Se usa para tus habilidades, vida y trucos.'),
+      ),
+    ),
+    genderList,
+    h('div', { class: 'form-grid wide' },
+      field('Apariencia', bindArea('appearance', 3, 'Cuerpo, rostro, lo que siempre llevas'), 'Esto también decide qué tan fuerte o ágil te ve el DM.'),
+      field('Voz y presencia', bindArea('voice', 3, 'Cómo hablas, cómo te mueves')),
+    ),
+  );
+
+  // ---------- características + salvaciones + habilidades ----------
+  const statsBox = h('div', { class: 'attr-grid' });
+  const statsHelp = h('div', { class: 'help-row' });
+  function drawStats() {
+    const f = familiaOf(d);
+    const chosen = SKILLS.filter((s) => d.skills[s.n]).length;
+    const saves = effSaves(d);
+    statsHelp.replaceChildren(
+      h('span', null, h('b', null, 'Bono de competencia: '), `+${PROF}`),
+      h('span', null, h('b', null, 'Habilidades marcadas: '), f && !dm ? `${chosen} de ${f.pick}` : String(chosen)),
+      mode === 'player' ? h('span', { class: 'muted' }, 'Reparte 15, 14, 13, 12, 10 y 8, uno en cada característica. Marca solo lo que tu Familia te da.') : null,
+      h('span', { class: 'mod-table muted' }, 'Valor → Mod:  8 = −1 · 10 = 0 · 12-13 = +1 · 14-15 = +2'),
+    );
+    statsBox.replaceChildren(...ATTRS.map((a) => {
+      const val = d.attrs[a.k];
+      const mod = val != null ? modOf(val) : null;
+      const usedElsewhere = new Set(Object.entries(d.attrs).filter(([k, v]) => k !== a.k && v != null).map(([, v]) => v));
+      let ctl;
+      if (dm) {
+        ctl = h('input', {
+          type: 'number', min: 1, max: 30, class: 'num', value: val ?? '', disabled: ro,
+          onchange: (e) => { d.attrs[a.k] = e.target.value === '' ? null : Number(e.target.value); drawStats(); drawDerived(); markDirty(); },
+        });
+      } else {
+        ctl = h('select', {
+          disabled: ro, class: 'num',
+          onchange: (e) => { d.attrs[a.k] = e.target.value === '' ? null : Number(e.target.value); drawStats(); drawDerived(); markDirty(); },
+        }, h('option', { value: '' }, '—'),
+          ARRAY_STD.filter((v) => !usedElsewhere.has(v) || v === val).map((v) => h('option', { value: v, selected: v === val }, String(v))));
+      }
+      const saveBox = h('label', { class: 'check save-check', title: f && f.saves.includes(a.k) ? 'Por tu Familia' : '' },
+        h('input', {
+          type: 'checkbox', checked: !!saves[a.k], disabled: ro || !dm || (f && f.saves.includes(a.k)),
+          onchange: (e) => { d.saves[a.k] = e.target.checked; drawStats(); markDirty(); },
+        }), 'Salvación');
+      const skills = SKILLS.filter((s) => s.a === a.k).map((s) => {
+        const on = !!d.skills[s.n];
+        const allowed = dm || (f && f.skills.includes(s.n));
+        const full = !dm && f && chosen >= f.pick;
+        const disabled = ro || (!on && (!allowed || full));
+        return h('label', { class: 'check skill' + (on ? ' on' : '') + (!allowed && !dm ? ' off' : ''), title: s.d },
+          h('input', {
+            type: 'checkbox', checked: on, disabled,
+            onchange: (e) => { d.skills[s.n] = e.target.checked; drawStats(); markDirty(); },
+          }), h('span', null, s.n), on ? h('em', null, fmtMod((mod ?? 0) + PROF)) : null);
+      });
+      return h('div', { class: 'attr-card' },
+        h('div', { class: 'attr-head' },
+          h('span', { class: 'attr-ico' }, icon(a.i || 'star', 22)),
+          h('div', null, h('b', { class: 'sigla' }, a.k), h('small', null, a.n)),
+          ctl, h('div', { class: 'mod' + (mod == null ? ' empty' : '') }, mod == null ? '—' : fmtMod(mod))),
+        h('p', { class: 'attr-desc' }, a.d),
+        saveBox,
+        skills.length ? h('div', { class: 'skills' }, skills) : h('p', { class: 'muted small' }, 'Sin habilidades propias.'));
+    }));
+  }
+
+  const stats = h('section', { class: 'card' },
+    h('h2', null, icon('dice', 20), ' Características, salvaciones y habilidades'),
+    statsHelp, statsBox);
+
+  // ---------- números fijos ----------
+  const derivedBox = h('div', { class: 'derived' });
+  function drawDerived() {
+    const hp = hpMaxOf(d);
+    const dist = DISTRITOS[Number(d.district)];
+    derivedBox.replaceChildren(
+      h('div', { class: 'stat' }, icon('heart', 26), h('small', null, 'PG máximos'), h('b', null, hp == null ? '—' : String(hp)), h('em', null, hp == null ? 'Cuando el DM te dé Familia' : '')),
+      h('div', { class: 'stat' }, icon('star', 26), h('small', null, 'Bono de competencia'), h('b', null, `+${PROF}`)),
+      h('div', { class: 'stat wide' }, icon(dist ? dist.icon : 'laurel', 34), h('div', null, h('small', null, dist ? `Rasgo del Distrito ${dist.n} · ${dist.name}` : 'Rasgo de distrito'),
+        h('b', { class: 'trait' }, dist ? dist.rasgo : 'Elige tu distrito.'))),
+    );
+  }
+  const fixed = h('section', { class: 'card' },
+    h('h2', null, icon('shield', 20), ' Números fijos y distrito'), derivedBox);
+
+  // ---------- trucos ----------
+  const tricksBox = h('div', { class: 'tricks' });
+  function drawTricks() {
+    const f = familiaOf(d);
+    const pool = f ? f.tricks : (dm ? Object.keys(TRUCOS) : []);
+    if (!pool.length) {
+      tricksBox.replaceChildren(h('p', { class: 'muted' }, 'Cuando el DM te asigne Familia podrás elegir 3 Trucos de Arena.'));
+      return;
+    }
+    tricksBox.replaceChildren(
+      h('p', { class: 'muted' }, dm ? `Elegidos: ${d.tricks.length}` : `Elige 3 · Elegidos: ${d.tricks.length} de 3`),
+      h('div', { class: 'trick-grid' }, pool.map((t) => {
+        const on = d.tricks.includes(t);
+        const disabled = ro || (!on && !dm && d.tricks.length >= 3);
+        return h('label', { class: 'trick' + (on ? ' on' : '') },
+          h('input', {
+            type: 'checkbox', checked: on, disabled,
+            onchange: (e) => { d.tricks = e.target.checked ? [...d.tricks, t] : d.tricks.filter((x) => x !== t); drawTricks(); markDirty(); },
+          }),
+          h('div', null, h('b', null, t), h('small', null, TRUCOS[t] || '')));
+      })));
+  }
+  const tricks = h('section', { class: 'card' },
+    h('h2', null, icon('flame', 20), ' Oficio y Trucos de Arena'),
+    h('p', { class: 'muted' }, 'Cada truco se usa una vez por descanso corto. Lo que gastes se marca en la pestaña Sesión.'),
+    tricksBox);
+
+  // ---------- estilo de victoria ----------
+  const styleBox = h('section', { class: 'card' },
+    h('h2', null, icon('star', 20), ' Estilo de victoria'),
+    d.styleName
+      ? h('div', { class: 'style-box' }, h('b', null, d.styleName), h('p', null, h('span', { class: 'good' }, 'Rasgo: '), d.styleTrait || '—'), h('p', null, h('span', { class: 'bad' }, 'Defecto: '), d.styleFlaw || '—'))
+      : h('p', { class: 'muted' }, 'Lo anota el DM después de leer tu historia. Tú solo cuentas cómo ganaste.'));
+
+  // ---------- historia y relaciones ----------
+  const relInput = (k, label) => field(label, h('input', {
+    type: 'text', value: d.relations[k] ?? '', disabled: ro,
+    oninput: (e) => { d.relations[k] = e.target.value; markDirty(); },
+  }));
+  const story = h('section', { class: 'card' },
+    h('h2', null, icon('book', 20), ' Tu historia oficial'),
+    h('p', { class: 'muted' }, 'Lo que el Capitolio transmitió de tus Juegos. La verdad va en la pestaña “Historia secreta”.'),
+    h('textarea', { rows: 6, disabled: ro, value: d.history ?? '', oninput: (e) => { d.history = e.target.value; markDirty(); } }),
+    h('h3', null, 'Relaciones'),
+    h('div', { class: 'form-grid' },
+      relInput('admira', 'Admiras a'), relInput('odia', 'Odias a'),
+      relInput('leDebe', 'Le debes un favor a'), relInput('teDebe', 'Te debe un favor')));
+
+  // ---------- controles del DM ----------
+  let dmPanel = null;
+  if (dm) {
+    const cat = S.catalog;
+    const estilos = (cat && cat.estilos) || [];
+    const sName = h('input', { type: 'text', value: d.styleName ?? '', oninput: (e) => { d.styleName = e.target.value; markDirty(); } });
+    const sTrait = h('input', { type: 'text', value: d.styleTrait ?? '', oninput: (e) => { d.styleTrait = e.target.value; markDirty(); } });
+    const sFlaw = h('input', { type: 'text', value: d.styleFlaw ?? '', oninput: (e) => { d.styleFlaw = e.target.value; markDirty(); } });
+    const styleSel = estilos.length ? h('select', {
+      onchange: (e) => {
+        const s = estilos[Number(e.target.value)]; if (!s) return;
+        d.styleName = s.nombre; d.styleTrait = s.rasgo; d.styleFlaw = s.defecto;
+        sName.value = s.nombre; sTrait.value = s.rasgo; sFlaw.value = s.defecto; markDirty();
+      },
+    }, h('option', { value: '' }, '— asignar desde la tabla —'), estilos.map((s, i) => h('option', { value: i }, s.nombre))) : h('small', { class: 'muted' }, 'Importa tu contenido privado (pestaña Manual) para tener la tabla de estilos.');
+
+    dmPanel = h('section', { class: 'card dm-panel' },
+      h('h2', null, icon('crown', 20), ' Controles del DM'),
+      h('div', { class: 'form-grid' },
+        field('Bando / tipo', h('input', { type: 'text', list: 'dl-faction', value: d.faction ?? '', oninput: (e) => { d.faction = e.target.value; markDirty(); } }), 'Escribe lo que quieras: Capitolio, Rebelde, Agente de la Paz…'),
+        field('PG máximos (anular)', h('input', { type: 'number', value: d.hpMaxOverride ?? '', placeholder: 'Automático', onchange: (e) => { d.hpMaxOverride = e.target.value === '' ? null : Number(e.target.value); drawDerived(); markDirty(); } })),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!d.isTribute, onchange: (e) => { d.isTribute = e.target.checked; markDirty(); } }), 'Es tributo (tiene vida, sed, heridas y mochila; suena cañón al caer)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!d.playerVisible, disabled: d.kind === 'pj', onchange: (e) => { d.playerVisible = e.target.checked; markDirty(); } }), 'Visible para los jugadores en “La mesa”'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!d.locked, onchange: (e) => { d.locked = e.target.checked; markDirty(); } }), 'Bloquear hoja (el jugador ya no puede editarla)'),
+      ),
+      h('h3', null, 'Estilo de victoria'),
+      h('div', { class: 'form-grid' }, field('Tabla', styleSel), field('Estilo', sName), field('Rasgo', sTrait), field('Defecto', sFlaw)),
+    );
+  }
+
+  // ---------- checklist ----------
+  const checklist = h('div', { class: 'checklist' });
+  function missing() {
+    const m = [];
+    const f = familiaOf(d);
+    if (!d.name) m.push('nombre');
+    if (!d.district) m.push('distrito');
+    if (!d.oficio) m.push('oficio');
+    if (ATTRS.some((a) => d.attrs[a.k] == null)) m.push('las 6 características');
+    if (!d.history) m.push('historia oficial');
+    if (!f) m.push('Familia (la dicta el DM)');
+    else {
+      if (SKILLS.filter((s) => d.skills[s.n]).length !== f.pick) m.push(`${f.pick} habilidades`);
+      if (d.tricks.length !== 3) m.push('3 trucos');
+    }
+    return m;
+  }
+  function drawChecklist() {
+    if (mode !== 'player') { checklist.replaceChildren(); return; }
+    const m = missing();
+    checklist.replaceChildren(m.length
+      ? h('div', { class: 'notice soft' }, icon('list', 16), ' Falta: ' + m.join(', ') + '.')
+      : h('div', { class: 'notice ok' }, icon('check', 16), ' Tu hoja está completa.'));
+  }
+
+  // ---------- guardar ----------
+  async function save(btn) {
+    if (!d.name || !String(d.name).trim()) { toast('Escribe el nombre del personaje.', { kind: 'error' }); return; }
+    const vals = Object.values(d.attrs).filter((v) => v != null);
+    if (!dm && new Set(vals).size !== vals.length) { toast('Los valores de características no pueden repetirse.', { kind: 'error' }); return; }
+    const patch = {};
+    (dm ? DM_KEYS : PLAYER_KEYS).forEach((k) => { patch[k] = d[k] === undefined ? null : d[k]; });
+    patch.updatedAt = Date.now();
+    if (btn) btn.disabled = true;
+    try {
+      await B.db.update('characters/' + char.id, patch);
+      isDirty = false;
+      statusMsg.textContent = 'Guardado ✓'; statusMsg.classList.remove('warn');
+      toast('Hoja guardada.', { icon: 'check' });
+      if (onSaved) onSaved();
+    } catch (e) {
+      console.error(e);
+      toast('No se pudo guardar: ' + (e.message || e.code), { kind: 'error', ms: 7000 });
+    } finally { if (btn) btn.disabled = false; }
+  }
+  const saveBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => save(saveBtn) }, icon('check', 18), ' Guardar hoja');
+  const bar = ro ? null : h('div', { class: 'savebar' }, statusMsg, saveBtn);
+
+  root.append(...[notices, identity, stats, fixed, tricks, styleBox, story, dmPanel, checklist, bar].filter(Boolean));
+  drawStats(); drawDerived(); drawTricks(); drawChecklist();
+  root.isDirty = () => isDirty;
+  return root;
+}

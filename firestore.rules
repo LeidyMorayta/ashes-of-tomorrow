@@ -1,0 +1,142 @@
+rules_version = '2';
+
+// Reglas de seguridad de Cloud Firestore para la mesa.
+// Pégalas en Firebase Console → Firestore Database → Reglas → Publicar.
+//
+// Resumen:
+//  - Solo entra quien tenga perfil en /users (se crea con el código de mesa).
+//  - La primera cuenta del mundo reclama la mesa y es el DM principal.
+//  - Un jugador solo puede editar su propia hoja (campos permitidos), usar sus
+//    trucos, pedir objetos y leer lo suyo. NUNCA puede tocar vida, sed, hambre,
+//    heridas, atención ni los secretos del DM.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- ayudas ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function userDoc(u) { return /databases/$(database)/documents/users/$(u); }
+    function hasProfile() { return signedIn() && exists(userDoc(me())); }
+    function myRole() { return get(userDoc(me())).data.role; }
+    function isDM() { return hasProfile() && myRole() == 'dm'; }
+    function isMaster() { return isDM() && get(userDoc(me())).data.get('isMaster', false) == true; }
+    function isMember() { return hasProfile() && (myRole() == 'dm' || myRole() == 'player'); }
+    function charOwner(charId) { return get(/databases/$(database)/documents/characters/$(charId)).data.ownerUid; }
+    function tableCode() { return get(/databases/$(database)/documents/meta/secret).data.tableCode; }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ---------- usuarios ----------
+    match /users/{userId} {
+      allow read: if signedIn() && (userId == me() || isDM());
+      allow create: if signedIn() && userId == me() && (
+        // alguien que se une con el código de mesa
+        ( request.resource.data.role in ['player', 'dm_pending']
+          && request.resource.data.joinCode == tableCode()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'role', 'joinCode', 'createdAt']) )
+        ||
+        // la primera cuenta: reclama la mesa y es el DM principal
+        ( request.resource.data.role == 'dm' && request.resource.data.isMaster == true
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'role', 'isMaster', 'createdAt'])
+          && !exists(/databases/$(database)/documents/meta/app)
+          && getAfter(/databases/$(database)/documents/meta/app).data.masterUid == me() )
+      );
+      allow update: if signedIn() && ( (userId == me() && changedOnly(['name'])) || isMaster() );
+      allow delete: if isMaster();
+    }
+
+    // ---------- datos de la mesa ----------
+    match /meta/app {
+      allow read: if signedIn();
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/meta/app) && request.resource.data.masterUid == me();
+      allow update: if isMaster();
+    }
+    match /meta/secret {
+      allow read: if isMaster();
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/meta/secret)
+        && getAfter(/databases/$(database)/documents/meta/app).data.masterUid == me();
+      allow update: if isMaster();
+    }
+
+    match /game/{docId} {
+      allow read: if isMember();
+      allow write: if isDM();
+    }
+
+    match /events/{eventId} {
+      allow read: if isMember();
+      allow create, delete: if isDM();
+    }
+
+    // ---------- personajes ----------
+    match /characters/{charId} {
+      // Los jugadores ven a los PJ y a los NPC que el DM haya hecho visibles.
+      allow read: if isDM() || (isMember() && resource.data.playerVisible == true);
+      allow create: if isDM() || (
+        isMember() && request.resource.data.ownerUid == me()
+        && request.resource.data.kind == 'pj' && request.resource.data.playerVisible == true
+        && request.resource.data.locked == false
+        && request.resource.data.keys().hasOnly(['kind', 'ownerUid', 'playerVisible', 'isTribute', 'faction', 'locked', 'createdAt',
+             'name', 'alias', 'age', 'gender', 'district', 'gamesYear', 'oficio', 'appearance', 'voice', 'photo',
+             'attrs', 'skills', 'tricks', 'history', 'relations', 'updatedAt'])
+      );
+      allow update: if isDM() || (
+        isMember() && resource.data.ownerUid == me() && resource.data.get('locked', false) != true
+        && changedOnly(['name', 'alias', 'age', 'gender', 'district', 'gamesYear', 'oficio', 'appearance', 'voice', 'photo',
+                        'attrs', 'skills', 'tricks', 'history', 'relations', 'updatedAt'])
+      );
+      allow delete: if isDM();
+    }
+
+    // Historia secreta: el jugador y el DM.
+    match /secrets/{charId} {
+      allow read: if isDM() || (isMember() && resource.data.ownerUid == me());
+      allow create: if isMember() && request.resource.data.ownerUid == me() && charOwner(charId) == me();
+      allow update: if isDM() || (isMember() && resource.data.ownerUid == me() && request.resource.data.ownerUid == me());
+      allow delete: if isDM();
+    }
+
+    // Todo lo que solo sabe el DM: cicatriz, deuda, ancla, atención…
+    match /dmsecrets/{charId} {
+      allow read, write: if isDM();
+    }
+
+    // Vida, sed, hambre, heridas…: solo el DM escribe. El dueño lee y marca sus trucos usados.
+    match /states/{charId} {
+      allow read: if isDM() || (isMember() && resource.data.ownerUid == me());
+      allow create, delete: if isDM();
+      allow update: if isDM() || (isMember() && resource.data.ownerUid == me() && changedOnly(['tricksUsed']));
+    }
+
+    // Mochila: el jugador pide objetos (pendientes), los usa y los suelta; el DM aprueba.
+    match /items/{itemId} {
+      allow read: if isDM() || (isMember() && resource.data.ownerUid == me());
+      allow create: if isDM() || (
+        isMember() && request.resource.data.ownerUid == me() && request.resource.data.status == 'pending'
+        && request.resource.data.by == 'player' && charOwner(request.resource.data.charId) == me()
+      );
+      allow update: if isDM() || (
+        isMember() && resource.data.ownerUid == me() && resource.data.status == 'approved'
+        && changedOnly(['uses']) && request.resource.data.uses == resource.data.uses - 1
+      );
+      allow delete: if isDM() || (isMember() && resource.data.ownerUid == me());
+    }
+
+    // Notas secretas del DM a un jugador.
+    match /secretnotes/{noteId} {
+      allow read: if isDM() || (isMember() && resource.data.toUid == me());
+      allow create, delete: if isDM();
+      allow update: if isDM() || (isMember() && resource.data.toUid == me() && changedOnly(['readAt']));
+    }
+
+    // Reglas del mundo: los jugadores solo ven las publicadas.
+    match /rules/{ruleId} {
+      allow read: if isDM() || (isMember() && resource.data.public == true);
+      allow write: if isDM();
+    }
+
+    // Cuaderno del DM, manual y tablas privadas.
+    match /dmdocs/{docId} { allow read, write: if isDM(); }
+    match /manual/{docId} { allow read, write: if isDM(); }
+    match /dmcatalog/{docId} { allow read, write: if isDM(); }
+  }
+}
