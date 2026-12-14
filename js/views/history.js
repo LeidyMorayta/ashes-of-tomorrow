@@ -187,4 +187,25 @@ export function playerHistoryCard() {
   });
 }
 
+// Página completa del jugador (sección aparte).
+export function playerHistoryPage() {
+  return h('div', null,
+    pageTitle('Historial', 'Lo que ha pasado en la partida. Lo público lo ve toda la mesa; lo que lleva candado es solo tuyo.'),
+    playerHistoryCard());
+}
+
+// Resumen corto para la Sesión del jugador.
+export function playerHistorySummary({ limit = 8 } = {}) {
+  return live(() => {
+    if (!myChar()) return h('div');
+    const list = S.hist.slice().sort(byTime).slice(0, limit);
+    return h('section', { class: 'card hist-summary' },
+      h('h2', null, icon('scroll', 20), ' Últimos sucesos'),
+      list.length
+        ? h('ul', { class: 'hist-list compact' }, list.map((e) => entryRow(e, { forPlayer: true })))
+        : h('p', { class: 'muted' }, 'Todavía no hay nada anotado.'),
+      h('a', { class: 'btn small block', href: '#/historial' }, icon('list', 14), ' Ver todo el historial'));
+  });
+}
+
 export { entryRow };

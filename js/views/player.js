@@ -5,7 +5,7 @@ import { B } from '../store/backend.js';
 import { S, myChar, charById, onChange, addCleanup, emit } from '../state.js';
 import { sheetView } from './sheet.js';
 import { addLog } from '../data/history.js';
-import { playerHistoryCard } from './history.js';
+import { playerHistorySummary } from './history.js';
 import { itemForm, itemRow, backpackSummary, vitals, woundsList, baseAC } from './shared.js';
 import { PREGUNTAS, TRUCOS, TRUCO_MEJORA, DISTRITOS, isUp, baseTrick, getRewardTable } from '../data/game.js';
 
@@ -102,6 +102,7 @@ export function storyPage() {
 // ---------- Sesión ----------
 export function sessionPage() {
   return h('div', null, pageTitle('Sesión', 'Cómo está tu personaje ahora. Solo el DM cambia estos números.'),
+    h('div', { class: 'sess-layout' },
     live(() => {
       const c = myChar();
       if (!S.ready) return h('p', { class: 'muted' }, 'Cargando…');
@@ -161,7 +162,7 @@ export function sessionPage() {
         h('p', null, h('span', { class: 'badge ' + (st.gloryUsed ? 'warn' : 'ok') }, st.gloryUsed ? 'Ya usado esta sesión' : 'Disponible'))));
       return h('div', { class: 'stack' }, out);
     }),
-    playerHistoryCard());
+    h('aside', { class: 'sess-aside' }, playerHistorySummary())));
 }
 
 // ---------- Mochila (se usa desde la Sesión) ----------
