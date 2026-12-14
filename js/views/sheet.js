@@ -215,24 +215,32 @@ export function sheetView(char, mode, { onSaved } = {}) {
 
   // ---------- trucos ----------
   const tricksBox = h('div', { class: 'tricks' });
+  // Lo ya guardado no se puede desaprender, salvo que el DM lo permita (campo trickSwap en Sesión).
+  const savedAll = new Set(char.tricks || []);
+  const savedBase = new Set((char.tricks || []).map(baseTrick));
+  const swapOk = dm || !!char.trickSwap;
   function trickCard(t, { learned, canLearn, canUp }) {
     const name = baseTrick(t); const up = isUp(t); const lv = trickLevel(name);
+    const locked = !swapOk && savedBase.has(name);                // truco ya aprendido y guardado
+    const upLocked = !swapOk && savedAll.has(upTrick(name));     // mejora ya guardada
     const toggle = (e) => {
+      if (locked) { e.target.checked = true; return; }
       const on = e.target.checked;
       if (on) d.tricks = [...d.tricks, name];
       else d.tricks = d.tricks.filter((x) => baseTrick(x) !== name);
       drawTricks(); markDirty();
     };
-    const setUp = (v) => { d.tricks = d.tricks.map((x) => (baseTrick(x) === name ? (v ? upTrick(name) : name) : x)); drawTricks(); markDirty(); };
+    const setUp = (v) => { if (!v && upLocked) return; d.tricks = d.tricks.map((x) => (baseTrick(x) === name ? (v ? upTrick(name) : name) : x)); drawTricks(); markDirty(); };
     return h('label', { class: 'trick' + (learned ? ' on' : '') + (up ? ' up' : '') },
-      h('input', { type: 'checkbox', checked: learned, disabled: ro || (!learned && !canLearn), onchange: toggle, 'aria-label': name }),
+      h('input', { type: 'checkbox', checked: learned, disabled: ro || locked || (!learned && !canLearn), onchange: toggle, 'aria-label': name }),
       h('div', null,
         h('b', null, name, up ? h('span', { class: 'up-mark', title: 'Mejorado' }, ' ★') : null, lv > 3 ? h('span', { class: 'lv-tag' }, `Nivel ${lv}`) : null),
         h('small', null, TRUCOS[name] || ''),
         up ? h('em', { class: 'up-text' }, `★ Mejorado: ${TRUCO_MEJORA[name] || ''}`) : null,
+        locked && me ? h('small', { class: 'lock-note' }, icon('lock', 12), ' Ya lo aprendiste. Solo el DM puede permitirte cambiarlo.') : null,
         learned && !ro ? h('div', { class: 'trick-actions' },
           up
-            ? h('button', { type: 'button', class: 'btn tiny ghost', onclick: () => setUp(false) }, 'Quitar mejora')
+            ? (upLocked ? null : h('button', { type: 'button', class: 'btn tiny ghost', onclick: () => setUp(false) }, 'Quitar mejora'))
             : h('button', { type: 'button', class: 'btn tiny', disabled: !canUp, title: canUp ? '' : 'No te queda una elección de nivel', onclick: () => setUp(true) }, icon('star', 12), ' Mejorar')) : null));
   }
   function drawTricks() {
@@ -277,7 +285,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
   }
   const tricks = h('section', { class: 'card' },
     h('h2', null, icon('flame', 20), ' Oficio y Trucos de Arena'),
-    h('p', { class: 'muted' }, tx('Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Empiezas con 3 y, en ciertos niveles (el DM te avisa), eliges entre aprender uno nuevo (máximo 6) o mejorar uno que ya tienes.', 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto. Empieza con 3 y, en ciertos niveles, elige entre aprender uno nuevo (máximo 6) o mejorar uno.')),
+    h('p', { class: 'muted' }, tx('Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Empiezas con 3 y, en ciertos niveles (el DM te avisa), eliges entre aprender uno nuevo (máximo 6) o mejorar uno que ya tienes. Lo que ya guardaste no se puede desaprender, salvo que el DM lo permita.', 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto. Empieza con 3 y, en ciertos niveles, elige entre aprender uno nuevo (máximo 6) o mejorar uno.')),
     tricksBox);
   const extraSection = h('section', { class: 'card' },
     h('h2', null, icon('torch', 20), ' Trucos especiales'),

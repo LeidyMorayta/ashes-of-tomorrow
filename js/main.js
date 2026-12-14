@@ -8,6 +8,8 @@ import { showCannon, showDayEnd, showNight, hideNight } from './ui/overlay.js';
 import { renderAuth, renderProfileSetup, renderPending, renderFatal } from './views/auth.js';
 import { mySheetPage, storyPage, sessionPage, backpackPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
 import { dmCharactersPage, dmCharacterPage, dmSessionPage, dmAutomation } from './views/dm.js';
+import { dmHistoryPage } from './views/history.js';
+import { dmCombatPage } from './views/combat.js';
 import { dmNotesPage, dmRulesPage, dmSecretNotesPage, dmManualPage, dmUsersPage, dmLevelsPage } from './views/dm2.js';
 
 const root = document.getElementById('app');
@@ -63,6 +65,8 @@ const PLAYER_NAV = [
 const DM_NAV = [
   ['#/dm/personajes', 'Personajes', 'users', /^#\/dm\/(personajes|p\/)/],
   ['#/dm/sesion', 'Sesión', 'heart', /^#\/dm\/sesion/],
+  ['#/dm/combate', 'Combate', 'swordx', /^#\/dm\/combate/],
+  ['#/dm/historial', 'Historial', 'list', /^#\/dm\/historial/],
   ['#/dm/niveles', 'Niveles', 'star', /^#\/dm\/niveles/],
   ['#/dm/notas', 'Notas', 'note', /^#\/dm\/notas/],
   ['#/dm/reglas', 'Reglas', 'scroll', /^#\/dm\/reglas/],
@@ -109,6 +113,17 @@ function enterApp() {
   onChange(refresh);
   // La noche ("algo pasa…") la dicta el estado de la partida: la ven los jugadores, no el DM.
   if (!dm) onChange(() => { if (S.game && S.game.night) showNight(); else hideNight(); });
+  // Aviso cuando llega tu turno de combate.
+  let lastTurn = '';
+  if (!dm) {
+    onChange(() => {
+      const c = S.combat; const k = c && c.active ? `${c.round}:${c.turn}:${c.startedAt}` : '';
+      if (k === lastTurn) return;
+      lastTurn = k;
+      const now = k && c.order[c.turn]; const me = myChar();
+      if (now && me && now.charId === me.id) toast('¡Es tu turno!', { icon: 'swordx', ms: 6000 });
+    });
+  }
   refresh();
 
   startSession({
@@ -139,6 +154,8 @@ function route() {
       else if (p[1] === 'sesion') node = dmSessionPage();
       else if (p[1] === 'notas') node = dmNotesPage(p[2]);
       else if (p[1] === 'niveles') node = dmLevelsPage();
+      else if (p[1] === 'combate') node = dmCombatPage();
+      else if (p[1] === 'historial') node = dmHistoryPage(p[2]);
       else if (p[1] === 'reglas') node = dmRulesPage();
       else if (p[1] === 'secretas') node = dmSecretNotesPage();
       else if (p[1] === 'manual') node = dmManualPage();

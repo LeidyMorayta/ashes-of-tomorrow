@@ -2,6 +2,7 @@
 import { h, icon, pips, meter, modal, toast, field, confirmBox } from '../ui/dom.js';
 import { B } from '../store/backend.js';
 import { S, itemsOf } from '../state.js';
+import { addLog } from '../data/history.js';
 import { MARCADORES, weightOf, capacityOf, hpMaxOf, modOf, attrTotal } from '../data/game.js';
 
 export const fmtKg = (n) => `${Math.round(n * 100) / 100} kg`;
@@ -52,6 +53,7 @@ export async function itemForm({ char, state, asDM }) {
           charId: char.id, ownerUid: char.ownerUid || null, name: nm, kind, uses, usesMax: uses, weight: w,
           status: asDM ? 'approved' : 'pending', by: asDM ? 'dm' : 'player', createdAt: Date.now(),
         });
+        if (asDM) addLog({ charId: char.id, scope: 'private', ic: 'backpack', text: `Recibió ${nm} del DM.` });
         toast(asDM ? 'Objeto entregado.' : 'Enviado al DM para su aprobación.', { icon: 'backpack' });
         return true;
       },

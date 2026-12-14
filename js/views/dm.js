@@ -9,6 +9,7 @@ import {
   DISTRITOS, FACCIONES, HERIDAS, STATUS, PREGUNTAS, hpMaxOf, defaultState, capacityOf, weightOf,
   ATTRS, levelOf, trickProgress, attrBonusOf, MAX_TRICKS, gainsAt, rewardRow, rewardText, nextTrickLevel,
 } from '../data/game.js';
+import { addLog, logChange } from '../data/history.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
 const pageTitle = (t, sub, ...extra) => h('div', { class: 'page-title' }, h('div', null, h('h1', null, t), sub ? h('p', { class: 'muted' }, sub) : null), h('div', { class: 'page-actions' }, extra));
@@ -220,8 +221,33 @@ function dmSecretForm(id) {
 }
 
 // ---------- Tarjeta de sesión (estado + mochila) ----------
-const setState = async (id, patch) => {
-  try { await B.db.update('states/' + id, patch); } catch (e) { toast('No se pudo guardar: ' + e.message, { kind: 'error' }); }
+// Qué marcadores se anotan solos en el historial (privado del jugador) cuando el DM los cambia.
+const STAT_LOG = { hp: ['heart', 'PG'], hunger: ['apple', 'Hambre'], thirst: ['drop', 'Sed'], fatigue: ['moon', 'Fatiga'], stress: ['pulse', 'Estrés'] };
+function logStateChange(id, st, patch) {
+  if (!st || !charById(id)) return;
+  Object.entries(STAT_LOG).forEach(([k, [ic, nm]]) => {
+    if (!(k in patch) || (st[k] || 0) === (patch[k] || 0)) return;
+    const text = k === 'hp'
+      ? (f, t) => (t < f ? `Perdió ${f - t} PG (${f} → ${t})` : `Recuperó ${t - f} PG (${f} → ${t})`)
+      : (f, t) => `${nm} ${t > f ? 'subió' : 'bajó'}: ${f} → ${t}`;
+    logChange({ charId: id, key: k, from: st[k] || 0, to: patch[k] || 0, ic, text });
+  });
+  if ('status' in patch && patch.status !== st.status) {
+    if (patch.status === 'muerto') addLog({ charId: id, scope: 'public', ic: 'star', text: 'Murió.' });
+    else if (st.status === 'muerto') addLog({ charId: id, scope: 'public', ic: 'heart', text: 'Revivió.' });
+    else addLog({ charId: id, scope: 'private', ic: 'moon', text: `Estado: ${(STATUS.find((s) => s.k === patch.status) || {}).n || patch.status}.` });
+  }
+  if ('wounds' in patch) {
+    const before = st.wounds || []; const after = patch.wounds || [];
+    after.filter((w) => !before.some((x) => x.id === w.id)).forEach((w) => addLog({ charId: id, scope: 'private', ic: 'pulse', text: `Nueva herida: ${w.name}.` }));
+    before.filter((w) => !after.some((x) => x.id === w.id)).forEach((w) => addLog({ charId: id, scope: 'private', ic: 'pulse', text: `Herida curada: ${w.name}.` }));
+  }
+  if (patch.gloryUsed && !st.gloryUsed) addLog({ charId: id, scope: 'public', ic: 'star', text: 'Usó su Momento de Gloria.' });
+}
+const setState = async (id, patch, { silent = false } = {}) => {
+  const before = S.states[id];
+  try { await B.db.update('states/' + id, patch); } catch (e) { toast('No se pudo guardar: ' + e.message, { kind: 'error' }); return; }
+  if (!silent) logStateChange(id, before, patch);
 };
 
 async function setStatus(c, st, status) {
@@ -239,6 +265,7 @@ async function approveItem(it) {
   const cap = capacityOf(c, st);
   if (carried + (Number(it.weight) || 0) > cap && !(await confirmBox(`${c.name} llevaría ${fmtKg(carried + it.weight)} de ${fmtKg(cap)}. ¿Aprobar de todos modos?`))) return;
   await B.db.update('items/' + it.id, { status: 'approved' });
+  addLog({ charId: c.id, scope: 'private', ic: 'backpack', text: `Obtuvo ${it.name}.` });
   toast(`${it.name} aprobado para ${c.name}.`, { icon: 'check' });
 }
 
@@ -260,6 +287,7 @@ function progressBlock(c, st) {
     if (!nm.value.trim()) { toast('Ponle nombre al truco.', { kind: 'error' }); return; }
     const item = { id: Math.random().toString(36).slice(2, 8), name: nm.value.trim(), origin: og.value.trim(), desc: ds.value.trim() };
     setChar(c.id, { extraTricks: [...extras, item] });
+    addLog({ charId: c.id, scope: 'private', ic: 'torch', text: `Aprendió un truco especial: ${item.name}${item.origin ? ' (de ' + item.origin + ')' : ''}.` });
     toast(`${item.name} concedido a ${c.name || 'este personaje'}.`, { icon: 'torch' });
     nm.value = ''; og.value = ''; ds.value = '';
   };
@@ -273,7 +301,8 @@ function progressBlock(c, st) {
           // Si el nivel cambia los PG máximos, la vida actual sube o baja lo mismo.
           const oldMax = hpMaxOf(c); const newMax = hpMaxOf({ ...c, level: v });
           setChar(c.id, { level: v });
-          if (st && oldMax != null && newMax != null && newMax !== oldMax) setState(c.id, { hp: Math.max(0, Math.min(newMax, (st.hp || 0) + (newMax - oldMax))) });
+          logChange({ charId: c.id, key: 'level', from: lvl, to: v, scope: 'private', ic: 'crown', text: (f, t) => `Nivel ${f} → ${t}.` });
+          if (st && oldMax != null && newMax != null && newMax !== oldMax) setState(c.id, { hp: Math.max(0, Math.min(newMax, (st.hp || 0) + (newMax - oldMax))) }, { silent: true });
         },
       })),
     h('small', { class: 'muted reward-line' }, h('b', null, `Nivel ${lvl} dio: `), rewardText(rewardRow(lvl))),
@@ -290,14 +319,41 @@ function progressBlock(c, st) {
     })(),
     h('div', { class: 'bonus-grid' }, ATTRS.map((a) => h('div', { class: 'bonus-cell' },
       h('b', null, a.k),
-      stepper(attrBonusOf(c, a.k), { min: 0, max: 10, onChange: (v) => setChar(c.id, { attrBonus: { ...bonus, [a.k]: v } }) })))),
+      stepper(attrBonusOf(c, a.k), { min: 0, max: 10, onChange: (v) => { setChar(c.id, { attrBonus: { ...bonus, [a.k]: v } }); logChange({ charId: c.id, key: 'bonus-' + a.k, from: attrBonusOf(c, a.k), to: v, scope: 'private', ic: 'fist', text: (f, t) => `Bono de ${a.k}: +${f} → +${t}.` }); } })))),
+    h('h4', null, icon('lock', 16), ' Desaprender trucos'),
+    h('label', { class: 'check swap-check' },
+      h('input', {
+        type: 'checkbox', checked: !!c.trickSwap,
+        onchange: (e) => { setChar(c.id, { trickSwap: e.target.checked }); addLog({ charId: c.id, scope: 'private', ic: 'lock', text: e.target.checked ? 'El DM permitió que cambie sus trucos.' : 'Ya no puede cambiar sus trucos.' }); },
+      }),
+      ' Permitir que quite o cambie trucos ya aprendidos'),
+    h('small', { class: 'muted' }, 'Normalmente lo aprendido no se puede desaprender. Márcalo solo cuando haya una razón en la historia y desmárcalo al terminar.'),
     h('h4', null, icon('torch', 16), ' Trucos especiales'),
     extras.length ? h('ul', { class: 'items' }, extras.map((x) => h('li', { class: 'item' },
       h('div', { class: 'item-main' }, h('b', null, x.name), x.origin ? h('small', null, `De: ${x.origin}`) : null, x.desc ? h('small', null, x.desc) : null),
-      h('button', { class: 'icon-btn', type: 'button', title: 'Quitar', onclick: () => setChar(c.id, { extraTricks: extras.filter((y) => y.id !== x.id) }) }, icon('trash', 14)))))
+      h('button', { class: 'icon-btn', type: 'button', title: 'Quitar', onclick: () => { setChar(c.id, { extraTricks: extras.filter((y) => y.id !== x.id) }); addLog({ charId: c.id, scope: 'private', ic: 'torch', text: `Perdió el truco especial: ${x.name}.` }); } }, icon('trash', 14)))))
       : h('p', { class: 'muted small' }, 'Ninguno todavía.'),
     h('div', { class: 'extra-form' }, nm, og, ds,
       h('button', { type: 'button', class: 'btn small', onclick: grant }, icon('plus', 14), ' Conceder truco especial')));
+}
+
+// Anotación rápida en el historial desde la tarjeta del personaje.
+function quickNote(c) {
+  const input = h('input', { type: 'text', placeholder: 'Anotar algo importante (habló con un NPC, entrenó…)' });
+  const scope = h('select', { title: 'Quién lo verá' },
+    h('option', { value: 'public' }, 'Público'), h('option', { value: 'private' }, c.ownerUid ? 'Solo el dueño' : 'Solo yo'));
+  const add = async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    await addLog({ charId: c.id, scope: scope.value, kind: 'manual', ic: 'note', text });
+    input.value = '';
+    toast('Anotado en el historial.', { icon: 'note' });
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  return h('div', { class: 'quick-note' },
+    h('h3', null, icon('note', 16), ' Historial'),
+    h('div', { class: 'quick-row' }, input, scope, h('button', { class: 'btn small', type: 'button', onclick: add }, icon('plus', 14), ' Anotar')),
+    h('a', { class: 'link-small', href: '#/dm/historial/' + c.id }, 'Ver y editar su historial →'));
 }
 
 function sessionCard(c, { full = false } = {}) {
@@ -316,7 +372,8 @@ function sessionCard(c, { full = false } = {}) {
 
   const rest = (frac) => {
     const gain = Math.ceil((max || 0) * frac);
-    return setState(c.id, { hp: Math.min(max || 9999, (st.hp || 0) + gain), tricksUsed: {} });
+    addLog({ charId: c.id, scope: 'public', ic: frac < 0.5 ? 'sun' : 'moon', text: frac < 0.5 ? 'Tomó un descanso corto: recargó sus trucos.' : 'Tomó un descanso largo: recargó sus trucos.' });
+    return setState(c.id, { hp: Math.min(max || 9999, (st.hp || 0) + gain), tricksUsed: {} }, { silent: true });
   };
 
   return h('section', { class: 'card sess-card' + (dead ? ' dead' : ''), 'data-district': c.district || null },
@@ -355,6 +412,7 @@ function sessionCard(c, { full = false } = {}) {
         },
       }, icon('plus', 14), ' Añadir')),
     full ? h('div', null, h('h3', null, 'Lo que ve el jugador'), vitals(c, st)) : null,
+    quickNote(c),
     h('h3', null, icon('backpack', 16), ' Mochila'),
     backpackSummary(c, st),
     items.length ? h('ul', { class: 'items' }, items.map((it) => itemRow(it, {
@@ -362,7 +420,7 @@ function sessionCard(c, { full = false } = {}) {
         ? [h('button', { class: 'btn small primary', type: 'button', onclick: () => approveItem(it) }, 'Aprobar'),
           h('button', { class: 'btn small ghost', type: 'button', onclick: () => B.db.del('items/' + it.id) }, 'Rechazar')]
         : [it.kind === 'multi' ? stepper(it.uses, { min: 1, max: it.usesMax, onChange: (v) => B.db.update('items/' + it.id, { uses: v }) }) : null,
-          h('button', { class: 'icon-btn', type: 'button', title: 'Quitar', onclick: () => B.db.del('items/' + it.id) }, icon('trash', 14))],
+          h('button', { class: 'icon-btn', type: 'button', title: 'Quitar', onclick: () => { B.db.del('items/' + it.id); addLog({ charId: c.id, scope: 'private', ic: 'backpack', text: `Perdió: ${it.name}.` }); } }, icon('trash', 14))],
     }))) : h('p', { class: 'muted' }, 'Mochila vacía.'),
     h('div', { class: 'cap-edit' },
       h('button', { class: 'btn small', type: 'button', onclick: () => itemForm({ char: c, state: st, asDM: true }) }, icon('gift', 14), ' Dar objeto'),

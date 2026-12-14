@@ -305,6 +305,55 @@ label.inline { display: inline-flex; align-items: center; gap: .4rem; font-size:
 .warn-text { color: var(--gold); display: block; margin: .2rem 0 .4rem; }
 .gains { display: block; color: var(--muted); }
 
+.lock-note { display: flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .8rem; margin-top: .2rem; }
+.trick input[type=checkbox]:disabled:checked { opacity: .75; }
+
+.quick-note { margin: .8rem 0; padding: .7rem .9rem; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
+.quick-note h3 { margin: 0 0 .4rem; }
+.quick-row { display: flex; gap: .4rem; flex-wrap: wrap; }
+.quick-row input { flex: 1 1 14rem; min-width: 0; }
+.link-small { display: inline-block; margin-top: .4rem; font-size: .85rem; }
+.swap-check { display: flex; align-items: center; gap: .4rem; margin: .2rem 0; }
+
+/* Historial */
+.hist-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .45rem; }
+.hist-item { display: flex; align-items: flex-start; gap: .7rem; padding: .6rem .8rem; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
+.hist-item.private { border-style: dashed; border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: color-mix(in srgb, var(--gold) 6%, var(--panel2)); }
+.hist-item.combat { border-left: 4px solid var(--accent); }
+.hist-ic { flex: none; width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.hist-main { flex: 1 1 auto; min-width: 0; display: grid; gap: .15rem; }
+.hist-text { overflow-wrap: anywhere; }
+.hist-meta { color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.hist-meta .badge { display: inline-flex; align-items: center; gap: .2rem; font-size: .7rem; padding: .05rem .45rem; }
+.badge.soft { opacity: .75; }
+.hist-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.tab-chip { padding: .3rem .8rem; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); cursor: pointer; font: inherit; font-size: .88rem; }
+.tab-chip.on { background: var(--accent); color: var(--on-accent, #111); border-color: var(--accent); }
+
+/* Combate */
+.combat-bar { display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem; margin-bottom: .6rem; border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); border: 1px solid var(--accent); }
+.turn-list { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .4rem; }
+.turn-item { display: flex; align-items: center; gap: .7rem; padding: .5rem .7rem; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.turn-item.now { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+.turn-item.enemy .turn-n { background: #8b2b2b; color: #fff; }
+.turn-item.me .turn-name b::after { content: ' ★'; color: var(--gold); }
+.turn-n { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent, #111); font-weight: 700; font-size: .85rem; }
+.turn-name { flex: 1 1 auto; display: grid; }
+.turn-name small { color: var(--muted); }
+.turn-item .item-actions { margin-left: auto; display: flex; gap: .25rem; }
+.turn-list.compact .turn-item { padding: .35rem .6rem; }
+.add-row { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.add-row input { flex: 1 1 14rem; min-width: 0; }
+.combat-btns, .action-btns { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.action-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.action-row select { flex: 0 1 15rem; }
+.action-row input { flex: 1 1 18rem; min-width: 0; }
+.combat-card.mine { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); animation: turnpulse 2s ease-in-out infinite; }
+.turn-banner { display: flex; align-items: center; gap: .7rem; background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); border: 1px solid var(--accent); border-radius: 14px; padding: .7rem 1rem; margin: .5rem 0; }
+@keyframes turnpulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 20%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .combat-card.mine { animation: none; } }
+
 /* Vista previa de Familias */
 .fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
 .fam { border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); padding: .2rem .9rem; }

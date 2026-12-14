@@ -67,6 +67,21 @@ service cloud.firestore {
       allow create, delete: if isDM();
     }
 
+    // Historial de la partida. Público: lo ve toda la mesa. Privado: solo su dueño y el DM.
+    // El jugador solo puede crear registros automáticos sobre su propio personaje (uso de trucos y objetos).
+    // Editar y borrar: solo el DM.
+    match /history/{entryId} {
+      allow read: if isDM() || (isMember() && (resource.data.scope == 'public' || resource.data.ownerUid == me()));
+      allow create: if isDM() || (
+        isMember() && request.resource.data.auto == true && request.resource.data.by == 'player'
+        && request.resource.data.ownerUid == me()
+        && request.resource.data.scope in ['public', 'private']
+        && charOwner(request.resource.data.charId) == me()
+        && request.resource.data.keys().hasOnly(['scope', 'charId', 'charName', 'ownerUid', 'text', 'kind', 'ic', 'day', 'ts', 'auto', 'by'])
+      );
+      allow update, delete: if isDM();
+    }
+
     // ---------- personajes ----------
     match /characters/{charId} {
       // Los jugadores ven a los PJ y a los NPC que el DM haya hecho visibles.

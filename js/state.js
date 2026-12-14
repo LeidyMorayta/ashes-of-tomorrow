@@ -6,7 +6,7 @@ export const S = {
   user: null, profile: null, meta: null, game: { day: 1 },
   chars: [], states: {}, items: [], notes: [], rules: [],
   users: [], dmdocs: [], manual: [], catalog: null, dmsec: {},
-  ready: false,
+  hist: [], combat: null, ready: false,
 };
 const listeners = new Set();
 let unsubs = [];
@@ -42,7 +42,7 @@ export function stopAll() {
   listeners.clear();
   Object.assign(S, {
     meta: null, game: { day: 1 }, chars: [], states: {}, items: [], notes: [], rules: [],
-    users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, ready: false,
+    users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, hist: [], combat: null, ready: false,
   });
   setRewardTable(null);
 }
@@ -68,6 +68,7 @@ export function startSession({ onEvent, onNote }) {
 
   w(B.db.watchDoc('meta/app', (v) => { S.meta = v; emit(); }));
   w(B.db.watchDoc('game/rewards', (v) => { setRewardTable(v && v.rows); emit(); }));
+  w(B.db.watchDoc('game/combat', (v) => { S.combat = v; emit(); }));
   w(B.db.watchDoc('game/state', (v) => { S.game = v || { day: 1, missing: true }; emit(); }));
   w(B.db.watchCol('events', diffWatcher(onEvent)));
   col('rules', 'rules', dm ? null : [['public', '==', true]]);
@@ -78,6 +79,7 @@ export function startSession({ onEvent, onNote }) {
     col('states', 'states', null, byId);
     col('dmsecrets', 'dmsec', null, byId);
     col('items', 'items');
+    col('history', 'hist');
     col('secretnotes', 'notes');
     col('users', 'users');
     col('dmdocs', 'dmdocs');
@@ -87,6 +89,11 @@ export function startSession({ onEvent, onNote }) {
     w(B.db.watchCol('characters', (l) => { S.chars = l; S.ready = true; emit(); }, [['playerVisible', '==', true]]));
     col('states', 'states', [['ownerUid', '==', uidv]], byId);
     col('items', 'items', [['ownerUid', '==', uidv]]);
+    // El jugador lee lo público y lo suyo privado (dos consultas que se unen).
+    let pub = []; let mine = [];
+    const merge = () => { S.hist = [...new Map([...pub, ...mine].map((x) => [x.id, x])).values()]; emit(); };
+    w(B.db.watchCol('history', (l) => { pub = l; merge(); }, [['scope', '==', 'public']]));
+    w(B.db.watchCol('history', (l) => { mine = l; merge(); }, [['ownerUid', '==', uidv]]));
     const watcher = diffWatcher((n) => { if (!n.readAt) onNote(n); });
     w(B.db.watchCol('secretnotes', (l) => { S.notes = l; emit(); watcher(l); }, [['toUid', '==', uidv]]));
   }
