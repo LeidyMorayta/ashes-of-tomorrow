@@ -8,6 +8,7 @@ import { showCannon, showDayEnd, showNight, hideNight } from './ui/overlay.js';
 import { renderAuth, renderProfileSetup, renderPending, renderFatal } from './views/auth.js';
 import { mySheetPage, storyPage, sessionPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
 import { dmCharactersPage, dmCharacterPage, dmSessionPage, dmAutomation } from './views/dm.js';
+import { dmHistoryPage } from './views/history.js';
 import { playerChatPage, dmChatPage, unreadCount, whoIs } from './views/chat.js';
 import { dmNotesPage, dmRulesPage, dmSecretNotesPage, dmManualPage, dmUsersPage, dmLevelsPage } from './views/dm2.js';
 
@@ -65,6 +66,7 @@ const DM_NAV = [
   ['#/dm/personajes', 'Personajes', 'users', /^#\/dm\/(personajes|p\/)/],
   ['#/dm/sesion', 'Sesión', 'heart', /^#\/dm\/sesion/],
   ['#/dm/chat', 'Chat', 'send', /^#\/dm\/chat/, 'chat'],
+  ['#/dm/historial', 'Historial', 'list', /^#\/dm\/historial/],
   ['#/dm/niveles', 'Niveles', 'star', /^#\/dm\/niveles/],
   ['#/dm/notas', 'Notas', 'note', /^#\/dm\/notas/],
   ['#/dm/reglas', 'Reglas', 'scroll', /^#\/dm\/reglas/],
@@ -149,7 +151,8 @@ function route() {
       else if (p[1] === 'sesion') node = dmSessionPage();
       else if (p[1] === 'notas') node = dmNotesPage(p[2]);
       else if (p[1] === 'niveles') node = dmLevelsPage();
-      else if (p[1] === 'historial' || p[1] === 'combate') { location.hash = '#/dm/sesion'; return; }
+      else if (p[1] === 'historial') node = dmHistoryPage(p[2]);
+      else if (p[1] === 'combate') { location.hash = '#/dm/sesion'; return; }
       else if (p[1] === 'chat') node = dmChatPage(p[2]);
       else if (p[1] === 'reglas') node = dmRulesPage();
       else if (p[1] === 'secretas') node = dmSecretNotesPage();

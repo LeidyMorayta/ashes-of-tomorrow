@@ -147,6 +147,27 @@ export function historyPanel(presetChar) {
       })));
 }
 
+// ---------- página completa del DM (sección aparte) ----------
+export function dmHistoryPage(presetChar) {
+  return h('div', null,
+    pageTitle('Historial', 'Todo lo que ha pasado en la partida. Aquí lo anotas, lo editas y lo borras.'),
+    historyPanel(presetChar || ''));
+}
+
+// ---------- resumen corto (para la Sesión del DM) ----------
+export function historySummary({ charId = '', limit = 8 } = {}) {
+  return live(() => {
+    const list = S.hist.filter((e) => !charId || e.charId === charId).sort(byTime).slice(0, limit);
+    const href = '#/dm/historial' + (charId ? '/' + charId : '');
+    return h('section', { class: 'card hist-summary' },
+      h('h2', null, icon('scroll', 20), charId ? ' Historial reciente' : ' Últimos sucesos'),
+      list.length
+        ? h('ul', { class: 'hist-list compact' }, list.map((e) => entryRow(e, { dm: false })))
+        : h('p', { class: 'muted' }, 'Todavía no hay nada anotado.'),
+      h('a', { class: 'btn small block', href }, icon('list', 14), ' Ver todo y editar'));
+  });
+}
+
 // ---------- tarjeta del jugador ----------
 export function playerHistoryCard() {
   let mode = 'all';

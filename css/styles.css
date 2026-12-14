@@ -377,6 +377,16 @@ label.inline { display: inline-flex; align-items: center; gap: .4rem; font-size:
 .chat-quick { margin-top: .6rem; }
 .chat-card h2 { margin-top: 0; }
 
+.sess-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+@media (min-width: 1150px) { .sess-layout { grid-template-columns: minmax(0, 1fr) 330px; } .sess-aside { position: sticky; top: 1rem; } }
+.hist-list.compact { gap: .3rem; }
+.hist-list.compact .hist-item { padding: .4rem .6rem; gap: .5rem; }
+.hist-list.compact .hist-ic { width: 1.6rem; height: 1.6rem; }
+.hist-list.compact .hist-text { font-size: .88rem; }
+.hist-list.compact .hist-meta { font-size: .7rem; }
+.hist-summary h2 { margin-top: 0; }
+.hist-summary .btn.block { display: flex; justify-content: center; margin-top: .6rem; text-decoration: none; }
+
 /* Vista previa de Familias */
 .fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
 .fam { border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); padding: .2rem .9rem; }

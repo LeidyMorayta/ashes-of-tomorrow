@@ -10,7 +10,7 @@ import {
   ATTRS, levelOf, trickProgress, attrBonusOf, MAX_TRICKS, gainsAt, rewardRow, rewardText, nextTrickLevel,
 } from '../data/game.js';
 import { addLog, logChange } from '../data/history.js';
-import { historyPanel } from './history.js';
+import { historySummary } from './history.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
 const pageTitle = (t, sub, ...extra) => h('div', { class: 'page-title' }, h('div', null, h('h1', null, t), sub ? h('p', { class: 'muted' }, sub) : null), h('div', { class: 'page-actions' }, extra));
@@ -135,7 +135,7 @@ export function dmCharacterPage(id, tab = 'hoja') {
   if (tab === 'hoja') wrap.append(stableSheet(() => charById(id), 'dm'));
   else if (tab === 'historia') wrap.append(storyReader(id));
   else if (tab === 'mio') wrap.append(dmSecretForm(id));
-  else wrap.append(live(() => { const c = charById(id); return c ? sessionCard(c, { full: true }) : h('span'); }), h('div', { class: 'gap' }), historyPanel(id));
+  else wrap.append(live(() => { const c = charById(id); return c ? sessionCard(c, { full: true }) : h('span'); }), h('div', { class: 'gap' }), historySummary({ charId: id, limit: 12 }));
   return wrap;
 }
 
@@ -464,31 +464,31 @@ export function dmSessionPage() {
     live(() => S.game.night ? h('div', { class: 'night-banner' }, icon('moon', 28),
       h('div', null, h('b', null, 'Es de noche.'), h('p', { class: 'muted' }, 'Los jugadores ven “Algo pasa…” con música tensa. Mete la acción y, cuando acabes, pulsa Amanecer.')),
       h('button', { class: 'btn', type: 'button', onclick: cancelNight }, 'Cancelar noche')) : h('div')),
-    live(() => {
-      if (!S.ready) return h('p', { class: 'muted' }, 'Cargando…');
-      const pending = S.items.filter((i) => i.status === 'pending');
-      const tributes = S.chars.filter((c) => c.isTribute);
-      const out = [];
-      if (pending.length) {
-        out.push(h('section', { class: 'card pending-box' }, h('h2', null, icon('hourglass', 20), ` Objetos por aprobar (${pending.length})`),
-          h('ul', { class: 'items' }, pending.map((it) => {
-            const c = charById(it.charId);
-            return h('li', { class: 'item pending' }, h('div', { class: 'item-main' }, h('b', null, `${c ? c.name : '?'} recogió: ${it.name}`),
-              h('small', null, `${it.kind === 'multi' ? it.usesMax + ' usos' : 'un uso'} · ${fmtKg(it.weight || 0)}`)),
-              h('div', { class: 'item-actions' },
-                h('button', { class: 'btn small primary', type: 'button', onclick: () => approveItem(it) }, 'Aprobar'),
-                h('button', { class: 'btn small ghost', type: 'button', onclick: () => B.db.del('items/' + it.id) }, 'Rechazar')));
-          }))));
-      }
-      if (!tributes.length) out.push(notice('Aún no hay tributos. Los jugadores lo son automáticamente; los NPC se marcan como tributo al crearlos.', 'users'));
-      else {
-        const alive = tributes.filter((c) => (S.states[c.id] || {}).status !== 'muerto');
-        const fallen = tributes.filter((c) => (S.states[c.id] || {}).status === 'muerto');
-        out.push(h('div', { class: 'sess-grid' }, alive.map((c) => sessionCard(c))));
-        if (fallen.length) out.push(h('h2', { class: 'sec-title' }, icon('star', 20), ` Caídos (${fallen.length})`), h('div', { class: 'sess-grid' }, fallen.map((c) => sessionCard(c))));
-      }
-      return h('div', { class: 'stack' }, out);
-    }),
-    h('div', { class: 'gap' }),
-    historyPanel(''));
+    h('div', { class: 'sess-layout' },
+      live(() => {
+        if (!S.ready) return h('p', { class: 'muted' }, 'Cargando…');
+        const pending = S.items.filter((i) => i.status === 'pending');
+        const tributes = S.chars.filter((c) => c.isTribute);
+        const out = [];
+        if (pending.length) {
+          out.push(h('section', { class: 'card pending-box' }, h('h2', null, icon('hourglass', 20), ` Objetos por aprobar (${pending.length})`),
+            h('ul', { class: 'items' }, pending.map((it) => {
+              const c = charById(it.charId);
+              return h('li', { class: 'item pending' }, h('div', { class: 'item-main' }, h('b', null, `${c ? c.name : '?'} recogió: ${it.name}`),
+                h('small', null, `${it.kind === 'multi' ? it.usesMax + ' usos' : 'un uso'} · ${fmtKg(it.weight || 0)}`)),
+                h('div', { class: 'item-actions' },
+                  h('button', { class: 'btn small primary', type: 'button', onclick: () => approveItem(it) }, 'Aprobar'),
+                  h('button', { class: 'btn small ghost', type: 'button', onclick: () => B.db.del('items/' + it.id) }, 'Rechazar')));
+            }))));
+        }
+        if (!tributes.length) out.push(notice('Aún no hay tributos. Los jugadores lo son automáticamente; los NPC se marcan como tributo al crearlos.', 'users'));
+        else {
+          const alive = tributes.filter((c) => (S.states[c.id] || {}).status !== 'muerto');
+          const fallen = tributes.filter((c) => (S.states[c.id] || {}).status === 'muerto');
+          out.push(h('div', { class: 'sess-grid' }, alive.map((c) => sessionCard(c))));
+          if (fallen.length) out.push(h('h2', { class: 'sec-title' }, icon('star', 20), ` Caídos (${fallen.length})`), h('div', { class: 'sess-grid' }, fallen.map((c) => sessionCard(c))));
+        }
+        return h('div', { class: 'stack' }, out);
+      }),
+      h('aside', { class: 'sess-aside' }, historySummary({ limit: 10 }))));
 }
