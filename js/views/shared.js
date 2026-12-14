@@ -54,6 +54,7 @@ export async function itemForm({ char, state, asDM }) {
           status: asDM ? 'approved' : 'pending', by: asDM ? 'dm' : 'player', createdAt: Date.now(),
         });
         if (asDM) addLog({ charId: char.id, scope: 'private', ic: 'backpack', text: `Recibió ${nm} del DM.` });
+        else addLog({ charId: char.id, scope: 'private', ic: 'backpack', text: `Pidió agregar ${nm} a su mochila (espera la aprobación del DM).`, by: 'player' });
         toast(asDM ? 'Objeto entregado.' : 'Enviado al DM para su aprobación.', { icon: 'backpack' });
         return true;
       },

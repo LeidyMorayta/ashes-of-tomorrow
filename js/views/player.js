@@ -6,7 +6,6 @@ import { S, myChar, charById, onChange, addCleanup, emit } from '../state.js';
 import { sheetView } from './sheet.js';
 import { addLog } from '../data/history.js';
 import { playerHistoryCard } from './history.js';
-import { playerCombatCard } from './combat.js';
 import { itemForm, itemRow, backpackSummary, vitals, woundsList, baseAC } from './shared.js';
 import { PREGUNTAS, TRUCOS, TRUCO_MEJORA, DISTRITOS, isUp, baseTrick, getRewardTable } from '../data/game.js';
 
@@ -103,7 +102,6 @@ export function storyPage() {
 // ---------- Sesión ----------
 export function sessionPage() {
   return h('div', null, pageTitle('Sesión', 'Cómo está tu personaje ahora. Solo el DM cambia estos números.'),
-    playerCombatCard(),
     live(() => {
       const c = myChar();
       if (!S.ready) return h('p', { class: 'muted' }, 'Cargando…');
@@ -143,14 +141,21 @@ export function sessionPage() {
       }
       const bag = S.items.filter((i) => i.charId === c.id);
       const approved = bag.filter((i) => i.status === 'approved');
-      const waiting = bag.length - approved.length;
+      const waiting = bag.filter((i) => i.status !== 'approved');
       out.push(h('section', { class: 'card' }, h('h2', null, icon('backpack', 20), ' Mochila'),
+        h('p', { class: 'muted small' }, 'Lo que cargas. Los objetos nuevos los aprueba el DM.'),
         backpackSummary(c, st),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => itemForm({ char: c, state: st, asDM: false }) }, icon('plus', 18), ' Agregar objeto'),
         approved.length ? h('ul', { class: 'items' }, approved.map((it) => itemRow(it, {
-          actions: [h('button', { class: 'btn small', type: 'button', onclick: () => useItem(it) }, 'Usar')],
+          actions: [
+            h('button', { class: 'btn small', type: 'button', onclick: () => useItem(it) }, 'Usar'),
+            h('button', { class: 'btn small ghost', type: 'button', onclick: () => dropItem(it) }, 'Soltar'),
+          ],
         }))) : h('p', { class: 'muted' }, 'Tu mochila está vacía.'),
-        waiting ? h('p', { class: 'muted small' }, `${waiting} objeto${waiting === 1 ? '' : 's'} esperando la aprobación del DM.`) : null,
-        h('a', { class: 'link-small', href: '#/mochila' }, 'Abrir la mochila para agregar o soltar objetos →')));
+        waiting.length ? h('div', null, h('h3', null, icon('hourglass', 16), ' Esperando al DM'),
+          h('ul', { class: 'items' }, waiting.map((it) => itemRow(it, {
+            actions: [h('button', { class: 'btn small ghost', type: 'button', onclick: () => B.db.del('items/' + it.id) }, 'Cancelar')],
+          })))) : null));
       out.push(h('section', { class: 'card' }, h('h2', null, icon('star', 20), ' Momento de Gloria'),
         h('p', null, 'Una vez por sesión puedes convertir una tirada fallida en éxito. Pídeselo al DM en el momento justo.'),
         h('p', null, h('span', { class: 'badge ' + (st.gloryUsed ? 'warn' : 'ok') }, st.gloryUsed ? 'Ya usado esta sesión' : 'Disponible'))));
@@ -159,7 +164,7 @@ export function sessionPage() {
     playerHistoryCard());
 }
 
-// ---------- Mochila ----------
+// ---------- Mochila (se usa desde la Sesión) ----------
 export async function useItem(it) {
   try {
     if (it.kind === 'multi' && it.uses > 1) {
@@ -174,31 +179,12 @@ export async function useItem(it) {
   } catch (e) { toast('No se pudo usar: ' + e.message, { kind: 'error' }); }
 }
 
-export function backpackPage() {
-  return h('div', null, pageTitle('Mochila', 'Lo que cargas. Los objetos nuevos los aprueba el DM.'),
-    live(() => {
-      const c = myChar();
-      if (!S.ready) return h('p', { class: 'muted' }, 'Cargando…');
-      if (!c) return notice('Primero crea tu personaje.');
-      const st = S.states[c.id] || {};
-      const items = S.items.filter((i) => i.charId === c.id);
-      const approved = items.filter((i) => i.status === 'approved');
-      const pending = items.filter((i) => i.status !== 'approved');
-      return h('div', { class: 'stack' },
-        h('section', { class: 'card' }, backpackSummary(c, st),
-          h('button', { class: 'btn primary', type: 'button', onclick: () => itemForm({ char: c, state: st, asDM: false }) }, icon('plus', 18), ' Agregar objeto')),
-        h('section', { class: 'card' }, h('h2', null, icon('backpack', 20), ' Objetos'),
-          approved.length ? h('ul', { class: 'items' }, approved.map((it) => itemRow(it, {
-            actions: [
-              h('button', { class: 'btn small', type: 'button', onclick: () => useItem(it) }, 'Usar'),
-              h('button', { class: 'btn small ghost', type: 'button', onclick: async () => { if (await confirmBox(`¿Soltar ${it.name}? Se quedará en la arena.`, { ok: 'Soltar' })) { B.db.del('items/' + it.id); addLog({ charId: it.charId, scope: 'private', ic: 'backpack', text: `Soltó ${it.name}.`, by: 'player' }); } } }, 'Soltar'),
-            ],
-          }))) : h('p', { class: 'muted' }, 'Tu mochila está vacía.')),
-        pending.length ? h('section', { class: 'card' }, h('h2', null, icon('hourglass', 20), ' Esperando al DM'),
-          h('ul', { class: 'items' }, pending.map((it) => itemRow(it, {
-            actions: [h('button', { class: 'btn small ghost', type: 'button', onclick: () => B.db.del('items/' + it.id) }, 'Cancelar')],
-          })))) : null);
-    }));
+async function dropItem(it) {
+  if (!(await confirmBox(`¿Soltar ${it.name}? Se quedará en la arena.`, { ok: 'Soltar' }))) return;
+  try {
+    await B.db.del('items/' + it.id);
+    addLog({ charId: it.charId, scope: 'private', ic: 'backpack', text: `Soltó ${it.name}.`, by: 'player' });
+  } catch (e) { toast('No se pudo soltar: ' + e.message, { kind: 'error' }); }
 }
 
 // ---------- Reglas del mundo ----------

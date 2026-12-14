@@ -6,7 +6,7 @@ export const S = {
   user: null, profile: null, meta: null, game: { day: 1 },
   chars: [], states: {}, items: [], notes: [], rules: [],
   users: [], dmdocs: [], manual: [], catalog: null, dmsec: {},
-  hist: [], chat: [], combat: null, ready: false,
+  hist: [], chat: [], ready: false,
 };
 const listeners = new Set();
 let unsubs = [];
@@ -42,7 +42,7 @@ export function stopAll() {
   listeners.clear();
   Object.assign(S, {
     meta: null, game: { day: 1 }, chars: [], states: {}, items: [], notes: [], rules: [],
-    users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, hist: [], chat: [], combat: null, ready: false,
+    users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, hist: [], chat: [], ready: false,
   });
   setRewardTable(null);
 }
@@ -68,7 +68,6 @@ export function startSession({ onEvent, onNote, onChat }) {
 
   w(B.db.watchDoc('meta/app', (v) => { S.meta = v; emit(); }));
   w(B.db.watchDoc('game/rewards', (v) => { setRewardTable(v && v.rows); emit(); }));
-  w(B.db.watchDoc('game/combat', (v) => { S.combat = v; emit(); }));
   w(B.db.watchDoc('game/state', (v) => { S.game = v || { day: 1, missing: true }; emit(); }));
   w(B.db.watchCol('events', diffWatcher(onEvent)));
   col('rules', 'rules', dm ? null : [['public', '==', true]]);

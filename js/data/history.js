@@ -1,6 +1,7 @@
 // Historial de la partida: público (lo ve toda la mesa) y privado (solo su dueño y el DM).
 // El privado que ve un jugador es: todo lo público + lo suyo privado.
 import { B } from '../store/backend.js';
+import { toast } from '../ui/dom.js';
 import { S, day, charById } from '../state.js';
 
 // Tipos de anotación manual que el DM puede elegir.
@@ -26,9 +27,18 @@ function build({ charId = null, scope = 'public', kind = 'auto', ic = 'note', te
 }
 
 // Anota algo. Nunca rompe la partida si falla (por ejemplo, si aún no se publicaron las reglas nuevas).
+let warnedAt = 0;
 export async function addLog(opts) {
   try { return await B.db.add('history', build(opts)); }
-  catch (e) { console.warn('historial', e && e.message); return null; }
+  catch (e) {
+    console.warn('historial', e && e.message);
+    // Aviso (una vez por minuto) para que no falle en silencio.
+    if (Date.now() - warnedAt > 60000 && S.profile && S.profile.role === 'dm') {
+      warnedAt = Date.now();
+      toast('El historial no se pudo guardar. Falta publicar las reglas nuevas de Firebase (archivo firestore.rules).', { kind: 'error', ms: 9000 });
+    }
+    return null;
+  }
 }
 
 export async function updateLog(id, patch) {

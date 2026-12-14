@@ -58,8 +58,8 @@ async function removeEntry(e) {
   if (!(await deleteLog(e.id))) toast('No se pudo borrar.', { kind: 'error' });
 }
 
-// ---------- página del DM ----------
-export function dmHistoryPage(presetChar) {
+// ---------- panel del DM (vive dentro de Sesión) ----------
+export function historyPanel(presetChar) {
   let fChar = presetChar || '';
   let fScope = '';
   const people = () => S.chars.filter((c) => c.kind === 'pj' || c.isTribute).sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -125,10 +125,10 @@ export function dmHistoryPage(presetChar) {
   };
   fillFilter();
 
-  return h('div', null,
-    pageTitle('Historial', 'Lo que va pasando en la partida. Los cambios de números, el uso de trucos y de objetos se anotan solos; lo importante lo anotas tú.'),
+  return h('div', { class: 'stack hist-panel' },
     h('section', { class: 'card' },
-      h('h2', null, icon('note', 20), ' Anotar algo'),
+      h('h2', null, icon('scroll', 20), ' Historial: anotar algo'),
+      h('p', { class: 'muted small' }, 'Los cambios de números, el uso de trucos y objetos, las notas y los objetos pedidos se anotan solos; lo importante lo anotas tú.'),
       h('div', { class: 'form-grid' },
         h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Personaje'), charSel),
         h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Tipo'), kindSel),
@@ -138,7 +138,7 @@ export function dmHistoryPage(presetChar) {
       h('button', { class: 'btn primary', type: 'button', onclick: add }, icon('plus', 18), ' Anotar'),
       h('p', { class: 'muted small' }, 'Público: lo ven todos los jugadores. Privado: solo lo ve su dueño (además de lo público) y tú. Después puedes editar o borrar cualquier anotación.')),
     h('section', { class: 'card' },
-      h('h2', null, icon('list', 20), ' Anotaciones'), filters,
+      h('h2', null, icon('list', 20), presetChar ? ' Historial de este personaje' : ' Historial de la partida'), filters,
       live(() => {
         fillChars(); fillFilter();
         const list = S.hist.filter((e) => (!fChar || e.charId === fChar) && (!fScope || e.scope === fScope)).sort(byTime);

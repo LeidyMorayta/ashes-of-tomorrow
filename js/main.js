@@ -6,11 +6,9 @@ import { unlockAudio, chime } from './ui/audio.js';
 import { themeButton } from './ui/theme.js';
 import { showCannon, showDayEnd, showNight, hideNight } from './ui/overlay.js';
 import { renderAuth, renderProfileSetup, renderPending, renderFatal } from './views/auth.js';
-import { mySheetPage, storyPage, sessionPage, backpackPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
+import { mySheetPage, storyPage, sessionPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
 import { dmCharactersPage, dmCharacterPage, dmSessionPage, dmAutomation } from './views/dm.js';
-import { dmHistoryPage } from './views/history.js';
 import { playerChatPage, dmChatPage, unreadCount, whoIs } from './views/chat.js';
-import { dmCombatPage } from './views/combat.js';
 import { dmNotesPage, dmRulesPage, dmSecretNotesPage, dmManualPage, dmUsersPage, dmLevelsPage } from './views/dm2.js';
 
 const root = document.getElementById('app');
@@ -58,7 +56,6 @@ const PLAYER_NAV = [
   ['#/pj', 'Mi personaje', 'laurel', /^#\/pj$/],
   ['#/pj/historia', 'Historia secreta', 'lock', /^#\/pj\/historia/],
   ['#/sesion', 'Sesión', 'heart', /^#\/sesion/],
-  ['#/mochila', 'Mochila', 'backpack', /^#\/mochila/],
   ['#/mesa', 'La mesa', 'users', /^#\/mesa/],
   ['#/reglas', 'Reglas', 'scroll', /^#\/reglas/],
   ['#/chat', 'Chat con el DM', 'send', /^#\/chat/, 'chat'],
@@ -68,8 +65,6 @@ const DM_NAV = [
   ['#/dm/personajes', 'Personajes', 'users', /^#\/dm\/(personajes|p\/)/],
   ['#/dm/sesion', 'Sesión', 'heart', /^#\/dm\/sesion/],
   ['#/dm/chat', 'Chat', 'send', /^#\/dm\/chat/, 'chat'],
-  ['#/dm/combate', 'Combate', 'swordx', /^#\/dm\/combate/],
-  ['#/dm/historial', 'Historial', 'list', /^#\/dm\/historial/],
   ['#/dm/niveles', 'Niveles', 'star', /^#\/dm\/niveles/],
   ['#/dm/notas', 'Notas', 'note', /^#\/dm\/notas/],
   ['#/dm/reglas', 'Reglas', 'scroll', /^#\/dm\/reglas/],
@@ -116,17 +111,6 @@ function enterApp() {
   onChange(refresh);
   // La noche ("algo pasa…") la dicta el estado de la partida: la ven los jugadores, no el DM.
   if (!dm) onChange(() => { if (S.game && S.game.night) showNight(); else hideNight(); });
-  // Aviso cuando llega tu turno de combate.
-  let lastTurn = '';
-  if (!dm) {
-    onChange(() => {
-      const c = S.combat; const k = c && c.active ? `${c.round}:${c.turn}:${c.startedAt}` : '';
-      if (k === lastTurn) return;
-      lastTurn = k;
-      const now = k && c.order[c.turn]; const me = myChar();
-      if (now && me && now.charId === me.id) toast('¡Es tu turno!', { icon: 'swordx', ms: 6000 });
-    });
-  }
   refresh();
 
   startSession({
@@ -165,9 +149,8 @@ function route() {
       else if (p[1] === 'sesion') node = dmSessionPage();
       else if (p[1] === 'notas') node = dmNotesPage(p[2]);
       else if (p[1] === 'niveles') node = dmLevelsPage();
-      else if (p[1] === 'combate') node = dmCombatPage();
+      else if (p[1] === 'historial' || p[1] === 'combate') { location.hash = '#/dm/sesion'; return; }
       else if (p[1] === 'chat') node = dmChatPage(p[2]);
-      else if (p[1] === 'historial') node = dmHistoryPage(p[2]);
       else if (p[1] === 'reglas') node = dmRulesPage();
       else if (p[1] === 'secretas') node = dmSecretNotesPage();
       else if (p[1] === 'manual') node = dmManualPage();
@@ -178,7 +161,7 @@ function route() {
       if (p[0] === 'pj' && p[1] === 'historia') node = storyPage();
       else if (p[0] === 'pj') node = mySheetPage();
       else if (p[0] === 'sesion') node = sessionPage();
-      else if (p[0] === 'mochila') node = backpackPage();
+      else if (p[0] === 'mochila') { location.hash = '#/sesion'; return; }
       else if (p[0] === 'chat') node = playerChatPage();
       else if (p[0] === 'mesa' && p[1]) node = tableSheetPage(p[1]);
       else if (p[0] === 'mesa') node = tablePage();

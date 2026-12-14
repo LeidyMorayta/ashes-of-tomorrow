@@ -3,6 +3,7 @@ import { h, icon, field, modal, toast, confirmBox, richText } from '../ui/dom.js
 import { live } from '../ui/live.js';
 import { B } from '../store/backend.js';
 import { S, day, emit, isMaster, addCleanup, onChange } from '../state.js';
+import { addLog } from '../data/history.js';
 import { DEFAULT_REWARDS, getRewardTable, normalizeRewards, rewardText } from '../data/game.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
@@ -133,6 +134,7 @@ export function dmSecretNotesPage() {
         try {
           for (const c of targets) {
             await B.db.add('secretnotes', { toUid: c.ownerUid, toCharId: c.id, toName: c.name, text: text.value.trim(), fromLabel: from.value.trim() || 'Nota secreta', ts: Date.now(), day: day(), readAt: null });
+            addLog({ charId: c.id, scope: 'private', ic: 'envelope', text: `Recibió una nota secreta del DM (${from.value.trim() || 'Nota secreta'}).` });
           }
           toast(`Nota enviada a ${targets.length === 1 ? targets[0].name : targets.length + ' jugadores'}.`, { icon: 'envelope' });
           text.value = '';

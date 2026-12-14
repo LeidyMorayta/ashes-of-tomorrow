@@ -10,6 +10,7 @@ import {
   ATTRS, levelOf, trickProgress, attrBonusOf, MAX_TRICKS, gainsAt, rewardRow, rewardText, nextTrickLevel,
 } from '../data/game.js';
 import { addLog, logChange } from '../data/history.js';
+import { historyPanel } from './history.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
 const pageTitle = (t, sub, ...extra) => h('div', { class: 'page-title' }, h('div', null, h('h1', null, t), sub ? h('p', { class: 'muted' }, sub) : null), h('div', { class: 'page-actions' }, extra));
@@ -134,7 +135,7 @@ export function dmCharacterPage(id, tab = 'hoja') {
   if (tab === 'hoja') wrap.append(stableSheet(() => charById(id), 'dm'));
   else if (tab === 'historia') wrap.append(storyReader(id));
   else if (tab === 'mio') wrap.append(dmSecretForm(id));
-  else wrap.append(live(() => { const c = charById(id); return c ? sessionCard(c, { full: true }) : h('span'); }));
+  else wrap.append(live(() => { const c = charById(id); return c ? sessionCard(c, { full: true }) : h('span'); }), h('div', { class: 'gap' }), historyPanel(id));
   return wrap;
 }
 
@@ -337,25 +338,6 @@ function progressBlock(c, st) {
       h('button', { type: 'button', class: 'btn small', onclick: grant }, icon('plus', 14), ' Conceder truco especial')));
 }
 
-// Anotación rápida en el historial desde la tarjeta del personaje.
-function quickNote(c) {
-  const input = h('input', { type: 'text', placeholder: 'Anotar algo importante (habló con un NPC, entrenó…)' });
-  const scope = h('select', { title: 'Quién lo verá' },
-    h('option', { value: 'public' }, 'Público'), h('option', { value: 'private' }, c.ownerUid ? 'Solo el dueño' : 'Solo yo'));
-  const add = async () => {
-    const text = input.value.trim();
-    if (!text) return;
-    await addLog({ charId: c.id, scope: scope.value, kind: 'manual', ic: 'note', text });
-    input.value = '';
-    toast('Anotado en el historial.', { icon: 'note' });
-  };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-  return h('div', { class: 'quick-note' },
-    h('h3', null, icon('note', 16), ' Historial'),
-    h('div', { class: 'quick-row' }, input, scope, h('button', { class: 'btn small', type: 'button', onclick: add }, icon('plus', 14), ' Anotar')),
-    h('a', { class: 'link-small', href: '#/dm/historial/' + c.id }, 'Ver y editar su historial →'));
-}
-
 function sessionCard(c, { full = false } = {}) {
   const st = S.states[c.id];
   if (!st) {
@@ -412,7 +394,6 @@ function sessionCard(c, { full = false } = {}) {
         },
       }, icon('plus', 14), ' Añadir')),
     full ? h('div', null, h('h3', null, 'Lo que ve el jugador'), vitals(c, st)) : null,
-    quickNote(c),
     h('h3', null, icon('backpack', 16), ' Mochila'),
     backpackSummary(c, st),
     items.length ? h('ul', { class: 'items' }, items.map((it) => itemRow(it, {
@@ -507,5 +488,7 @@ export function dmSessionPage() {
         if (fallen.length) out.push(h('h2', { class: 'sec-title' }, icon('star', 20), ` Caídos (${fallen.length})`), h('div', { class: 'sess-grid' }, fallen.map((c) => sessionCard(c))));
       }
       return h('div', { class: 'stack' }, out);
-    }));
+    }),
+    h('div', { class: 'gap' }),
+    historyPanel(''));
 }
