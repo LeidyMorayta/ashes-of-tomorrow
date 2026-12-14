@@ -2,13 +2,14 @@ import { APP_NAME } from './config.js';
 import { initBackend, B } from './store/backend.js';
 import { S, stopAll, startSession, isDM, isMaster, myChar, onChange, runCleanups, day } from './state.js';
 import { h, icon, toast } from './ui/dom.js';
-import { unlockAudio } from './ui/audio.js';
+import { unlockAudio, chime } from './ui/audio.js';
 import { themeButton } from './ui/theme.js';
 import { showCannon, showDayEnd, showNight, hideNight } from './ui/overlay.js';
 import { renderAuth, renderProfileSetup, renderPending, renderFatal } from './views/auth.js';
 import { mySheetPage, storyPage, sessionPage, backpackPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
 import { dmCharactersPage, dmCharacterPage, dmSessionPage, dmAutomation } from './views/dm.js';
 import { dmHistoryPage } from './views/history.js';
+import { playerChatPage, dmChatPage, unreadCount, whoIs } from './views/chat.js';
 import { dmCombatPage } from './views/combat.js';
 import { dmNotesPage, dmRulesPage, dmSecretNotesPage, dmManualPage, dmUsersPage, dmLevelsPage } from './views/dm2.js';
 
@@ -60,11 +61,13 @@ const PLAYER_NAV = [
   ['#/mochila', 'Mochila', 'backpack', /^#\/mochila/],
   ['#/mesa', 'La mesa', 'users', /^#\/mesa/],
   ['#/reglas', 'Reglas', 'scroll', /^#\/reglas/],
-  ['#/notas', 'Notas secretas', 'envelope', /^#\/notas/, 'badge'],
+  ['#/chat', 'Chat con el DM', 'send', /^#\/chat/, 'chat'],
+  ['#/notas', 'Notas secretas', 'envelope', /^#\/notas/, 'notes'],
 ];
 const DM_NAV = [
   ['#/dm/personajes', 'Personajes', 'users', /^#\/dm\/(personajes|p\/)/],
   ['#/dm/sesion', 'Sesión', 'heart', /^#\/dm\/sesion/],
+  ['#/dm/chat', 'Chat', 'send', /^#\/dm\/chat/, 'chat'],
   ['#/dm/combate', 'Combate', 'swordx', /^#\/dm\/combate/],
   ['#/dm/historial', 'Historial', 'list', /^#\/dm\/historial/],
   ['#/dm/niveles', 'Niveles', 'star', /^#\/dm\/niveles/],
@@ -102,12 +105,12 @@ function enterApp() {
   const refresh = () => {
     dayChip.replaceChildren(icon('hourglass', 16), ` Día ${day()}`);
     userChip.replaceChildren(icon(dm ? 'crown' : 'user', 16), ` ${S.profile.name}`);
+    const counts = { chat: unreadCount(), notes: dm ? 0 : S.notes.filter((n) => !n.readAt).length };
+    navEls.forEach((a) => { if (a._badge) { const b = a.querySelector('.nav-badge'); const n = counts[a._badge] || 0; b.hidden = !n; b.textContent = n; } });
     if (!dm) {
       const c = myChar();
       const d = c && c.district ? String(c.district) : '';
       if (document.body.getAttribute('data-district') !== d) { if (d) document.body.setAttribute('data-district', d); else document.body.removeAttribute('data-district'); }
-      const unread = S.notes.filter((n) => !n.readAt).length;
-      navEls.forEach((a) => { if (a._badge) { const b = a.querySelector('.nav-badge'); b.hidden = !unread; b.textContent = unread; } });
     }
   };
   onChange(refresh);
@@ -128,6 +131,14 @@ function enterApp() {
 
   startSession({
     onEvent: (e) => { if (e.type === 'cannon') showCannon(); else if (e.type === 'dayEnd') showDayEnd(e); },
+    onChat: (m) => {
+      if (/^#\/(dm\/)?chat/.test(location.hash)) return;   // ya estás en el chat
+      try { chime(); } catch (e) { /* sin sonido */ }
+      toast(m.text.length > 90 ? m.text.slice(0, 90) + '…' : m.text, {
+        title: dm ? `${whoIs(m.ownerUid).name} te escribió` : 'El DM te escribió', icon: 'send', ms: 8000,
+        onClick: () => { location.hash = dm ? '#/dm/chat/' + m.ownerUid : '#/chat'; },
+      });
+    },
     onNote: () => toast('Abre la pestaña Notas secretas cuando estés a solas.', {
       title: 'Has recibido una nota secreta', icon: 'envelope', kind: 'secret', ms: 9000, onClick: () => { location.hash = '#/notas'; },
     }),
@@ -155,6 +166,7 @@ function route() {
       else if (p[1] === 'notas') node = dmNotesPage(p[2]);
       else if (p[1] === 'niveles') node = dmLevelsPage();
       else if (p[1] === 'combate') node = dmCombatPage();
+      else if (p[1] === 'chat') node = dmChatPage(p[2]);
       else if (p[1] === 'historial') node = dmHistoryPage(p[2]);
       else if (p[1] === 'reglas') node = dmRulesPage();
       else if (p[1] === 'secretas') node = dmSecretNotesPage();
@@ -167,6 +179,7 @@ function route() {
       else if (p[0] === 'pj') node = mySheetPage();
       else if (p[0] === 'sesion') node = sessionPage();
       else if (p[0] === 'mochila') node = backpackPage();
+      else if (p[0] === 'chat') node = playerChatPage();
       else if (p[0] === 'mesa' && p[1]) node = tableSheetPage(p[1]);
       else if (p[0] === 'mesa') node = tablePage();
       else if (p[0] === 'reglas') node = rulesPage();

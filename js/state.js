@@ -6,7 +6,7 @@ export const S = {
   user: null, profile: null, meta: null, game: { day: 1 },
   chars: [], states: {}, items: [], notes: [], rules: [],
   users: [], dmdocs: [], manual: [], catalog: null, dmsec: {},
-  hist: [], combat: null, ready: false,
+  hist: [], chat: [], combat: null, ready: false,
 };
 const listeners = new Set();
 let unsubs = [];
@@ -42,7 +42,7 @@ export function stopAll() {
   listeners.clear();
   Object.assign(S, {
     meta: null, game: { day: 1 }, chars: [], states: {}, items: [], notes: [], rules: [],
-    users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, hist: [], combat: null, ready: false,
+    users: [], dmdocs: [], manual: [], catalog: null, dmsec: {}, hist: [], chat: [], combat: null, ready: false,
   });
   setRewardTable(null);
 }
@@ -59,7 +59,7 @@ function diffWatcher(onNew) {
   };
 }
 
-export function startSession({ onEvent, onNote }) {
+export function startSession({ onEvent, onNote, onChat }) {
   const w = (u) => unsubs.push(u);
   const dm = isDM();
   const uidv = S.user.uid;
@@ -80,6 +80,8 @@ export function startSession({ onEvent, onNote }) {
     col('dmsecrets', 'dmsec', null, byId);
     col('items', 'items');
     col('history', 'hist');
+    const chatSeen = diffWatcher((m) => { if (m.from === 'player' && !m.readAt) onChat(m); });
+    w(B.db.watchCol('chat', (l) => { S.chat = l; emit(); chatSeen(l); }));
     col('secretnotes', 'notes');
     col('users', 'users');
     col('dmdocs', 'dmdocs');
@@ -94,6 +96,8 @@ export function startSession({ onEvent, onNote }) {
     const merge = () => { S.hist = [...new Map([...pub, ...mine].map((x) => [x.id, x])).values()]; emit(); };
     w(B.db.watchCol('history', (l) => { pub = l; merge(); }, [['scope', '==', 'public']]));
     w(B.db.watchCol('history', (l) => { mine = l; merge(); }, [['ownerUid', '==', uidv]]));
+    const chatSeen = diffWatcher((m) => { if (m.from === 'dm' && !m.readAt) onChat(m); });
+    w(B.db.watchCol('chat', (l) => { S.chat = l; emit(); chatSeen(l); }, [['ownerUid', '==', uidv]]));
     const watcher = diffWatcher((n) => { if (!n.readAt) onNote(n); });
     w(B.db.watchCol('secretnotes', (l) => { S.notes = l; emit(); watcher(l); }, [['toUid', '==', uidv]]));
   }

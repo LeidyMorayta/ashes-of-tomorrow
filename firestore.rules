@@ -82,6 +82,19 @@ service cloud.firestore {
       allow update, delete: if isDM();
     }
 
+    // Chat privado entre el DM y cada jugador. Cada mensaje pertenece al jugador (ownerUid) de la conversación.
+    // El jugador solo escribe como 'player' en su propia conversación y marca como leídos los mensajes del DM.
+    match /chat/{msgId} {
+      allow read: if isDM() || (isMember() && resource.data.ownerUid == me());
+      allow create: if isDM() || (
+        isMember() && request.resource.data.ownerUid == me() && request.resource.data.from == 'player'
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && request.resource.data.keys().hasOnly(['ownerUid', 'from', 'text', 'ts', 'day', 'readAt'])
+      );
+      allow update: if isDM() || (isMember() && resource.data.ownerUid == me() && resource.data.from == 'dm' && changedOnly(['readAt']));
+      allow delete: if isDM();
+    }
+
     // ---------- personajes ----------
     match /characters/{charId} {
       // Los jugadores ven a los PJ y a los NPC que el DM haya hecho visibles.
