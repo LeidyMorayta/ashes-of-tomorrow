@@ -271,6 +271,19 @@ label.inline { display: inline-flex; align-items: center; gap: .4rem; font-size:
 .save-status { margin-right: auto; font-size: .85rem; color: var(--muted); }
 .save-status.warn { color: #c2780f; font-weight: 600; }
 
+/* Trucos: nivel, mejoras, especiales */
+.trick-summary { margin-bottom: .8rem; line-height: 1.8; }
+.lv-tag { display: inline-block; margin-left: .5rem; padding: 0 .5rem; border-radius: 99px; font-size: .72rem; font-weight: 700; color: var(--on-accent); background: var(--accent); vertical-align: middle; }
+.up-mark { color: var(--gold); }
+.trick.up { border-color: var(--gold); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent), 0 6px 20px -10px var(--gold); }
+.up-text { display: block; margin-top: .3rem; color: var(--gold); font-style: normal; font-size: .85rem; }
+.trick-actions { margin-top: .5rem; }
+.trick.extra { border-color: var(--gold); margin-bottom: .6rem; align-items: center; }
+.extra-ico { color: var(--gold); }
+.extra-form { display: grid; gap: .5rem; margin-top: .8rem; padding: .8rem; border: 1px dashed var(--line); border-radius: 14px; }
+.bonus-ctl { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .3rem 0; font-size: .85rem; color: var(--gold); font-weight: 600; }
+.bonus-chip { display: inline-flex; align-items: center; gap: .3rem; margin: .3rem 0; padding: .15rem .6rem; border-radius: 99px; font-size: .82rem; font-weight: 600; color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+
 /* Vista previa de Familias */
 .fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
 .fam { border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); padding: .2rem .9rem; }
@@ -419,6 +432,55 @@ body.shake { animation: shake .6s; }
 .auth-tabs button { border: 0; background: transparent; padding: .65rem; border-radius: 11px; font: inherit; font-weight: 600; cursor: pointer; color: var(--muted); }
 .auth-tabs button.on { background: var(--panel); color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 
+/* ============ Noche azul y hologramas ============ */
+.fallen-overlay { background: radial-gradient(ellipse at 50% 0%, #0d2147 0%, #050c20 55%, #02040b 100%); color: #cfefff; }
+.fallen-overlay::after { background: radial-gradient(ellipse at 50% 120%, rgba(70, 150, 255, .30), transparent 60%); }
+.fallen-close { color: #a9dcff; border-color: #2f5f93; }
+.fall-card.dawn-card { color: #ffe7b8; }
+.fall-card.dawn-card .ico { color: #ffcf7a; filter: drop-shadow(0 0 18px rgba(255, 190, 90, .7)); }
+.fall-card.dawn-card h2 { color: #ffe7b8; text-shadow: 0 0 26px rgba(255, 190, 90, .55); }
+.fall-card.dawn-card p { color: #e9c98f; }
+
+.holo h2 { color: #e8fbff; text-shadow: 0 0 6px #7fe3ff, 0 0 24px rgba(90, 200, 255, .85); }
+.holo p, .holo .dist { color: #9fdcf5; text-shadow: 0 0 12px rgba(90, 200, 255, .7); }
+.holo .emblem { border-color: #7fe3ff; color: #bff4ff; box-shadow: 0 0 40px rgba(90, 200, 255, .5), inset 0 0 30px rgba(90, 200, 255, .28); }
+.holo .portrait { position: relative; border-color: #8fe9ff; background: #06142b; color: #8fe9ff;
+  box-shadow: 0 0 0 6px rgba(5, 12, 30, .85), 0 0 0 8px rgba(127, 227, 255, .75), 0 0 70px rgba(90, 200, 255, .6); }
+.holo .portrait img { filter: grayscale(1) sepia(1) hue-rotate(155deg) saturate(3.4) brightness(1.15) contrast(1.05); mix-blend-mode: screen; opacity: .93; }
+.holo .portrait::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(120, 220, 255, .22) 0 2px, transparent 2px 5px); animation: scan 3s linear infinite; }
+.fall-card.tribute { position: relative; padding: 1.2rem 1rem 1.4rem; }
+.fall-card.tribute::before { content: ""; position: absolute; left: 50%; bottom: -30px; width: 340px; height: 110px; transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 100%, rgba(100, 210, 255, .45), transparent 70%); filter: blur(4px); pointer-events: none; }
+.fall-card.holo.in { animation: holoflicker 5s infinite; }
+@keyframes scan { to { background-position: 0 30px; } }
+@keyframes holoflicker { 0%, 100% { opacity: 1; } 7% { opacity: .8; } 8% { opacity: 1; } 52% { opacity: .9; } 54% { opacity: 1; } 90% { opacity: .84; } 91% { opacity: 1; } }
+
+.night-overlay { position: fixed; inset: 0; z-index: 390; display: grid; place-items: center; overflow: hidden; color: #bcd3ff; opacity: 0; transition: opacity 1.6s;
+  background: radial-gradient(ellipse at 50% 40%, #0b1530 0%, #040711 70%, #000 100%); }
+.night-overlay.in { opacity: 1; }
+.night-pulse { position: absolute; inset: 0; pointer-events: none; animation: heart 1.15s infinite; }
+@keyframes heart {
+  0%, 100% { box-shadow: inset 0 0 120px 10px rgba(120, 10, 25, .12); }
+  12% { box-shadow: inset 0 0 220px 60px rgba(170, 20, 35, .5); }
+  24% { box-shadow: inset 0 0 140px 20px rgba(120, 10, 25, .2); }
+  34% { box-shadow: inset 0 0 200px 45px rgba(160, 20, 35, .38); }
+}
+.night-stage { position: relative; z-index: 2; text-align: center; padding: 1rem; }
+.night-eye { color: #a9c7ff; margin-bottom: .6rem; animation: eyeblink 5s infinite; filter: drop-shadow(0 0 18px rgba(130, 170, 255, .7)); }
+.night-title { justify-content: center; font-size: clamp(2.2rem, 9vw, 4.6rem); letter-spacing: .28em; color: #eaf3ff; text-shadow: 0 0 30px rgba(140, 180, 255, .75); animation: tremble 2.4s infinite, nightglow 3s ease-in-out infinite; }
+.night-stage p { color: #8aa5d6; letter-spacing: .2em; text-transform: uppercase; font-size: .9rem; }
+.night-close { position: absolute; top: 1rem; right: 1rem; z-index: 3; color: #8aa5d6; border-color: #2d3f66; background: transparent; }
+@keyframes eyeblink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes tremble { 0%, 100% { transform: translate(0); } 20% { transform: translate(-1px, 1px); } 40% { transform: translate(1px, -1px); } 60% { transform: translate(-2px, 0); } 80% { transform: translate(1px, 1px); } }
+@keyframes nightglow { 50% { text-shadow: 0 0 55px rgba(170, 120, 255, .9), 0 0 12px rgba(255, 255, 255, .6); } }
+
+.night-banner { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1rem 1.2rem; margin-bottom: 1.2rem; border-radius: var(--radius);
+  background: linear-gradient(120deg, #0b1530, #1a1040); color: #cfe0ff; border: 1px solid #3a4f86; box-shadow: 0 0 30px -8px #4a6fe0; }
+.night-banner > div:first-of-type { flex: 1; min-width: 200px; }
+.night-banner .btn { background: rgba(255, 255, 255, .08); color: #fff; border-color: #4a5f95; }
+.night-banner .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
 /* ============ Responsive ============ */
 @media (max-width: 720px) {
   .identity-grid { grid-template-columns: 1fr; }
@@ -432,4 +494,4 @@ body.shake { animation: shake .6s; }
   .view { padding-bottom: 7rem; }
   .app-nav { top: 3.4rem; }
 }
-@media (prefers-reduced-motion: reduce) { .sky, .sky2, .cannon-flash, body.shake { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sky, .sky2, .cannon-flash, body.shake, .night-pulse, .night-title, .night-eye, .fall-card.holo.in, .holo .portrait::after, .app-header::after { animation: none; } }

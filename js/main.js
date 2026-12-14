@@ -4,7 +4,7 @@ import { S, stopAll, startSession, isDM, isMaster, myChar, onChange, runCleanups
 import { h, icon, toast } from './ui/dom.js';
 import { unlockAudio } from './ui/audio.js';
 import { themeButton } from './ui/theme.js';
-import { showCannon, showDayEnd } from './ui/overlay.js';
+import { showCannon, showDayEnd, showNight, hideNight } from './ui/overlay.js';
 import { renderAuth, renderProfileSetup, renderPending, renderFatal } from './views/auth.js';
 import { mySheetPage, storyPage, sessionPage, backpackPage, rulesPage, notesPage, tablePage, tableSheetPage } from './views/player.js';
 import { dmCharactersPage, dmCharacterPage, dmSessionPage, dmAutomation } from './views/dm.js';
@@ -106,6 +106,8 @@ function enterApp() {
     }
   };
   onChange(refresh);
+  // La noche ("algo pasa…") la dicta el estado de la partida: la ven los jugadores, no el DM.
+  if (!dm) onChange(() => { if (S.game && S.game.night) showNight(); else hideNight(); });
   refresh();
 
   startSession({

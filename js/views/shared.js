@@ -2,7 +2,7 @@
 import { h, icon, pips, meter, modal, toast, field, confirmBox } from '../ui/dom.js';
 import { B } from '../store/backend.js';
 import { S, itemsOf } from '../state.js';
-import { MARCADORES, weightOf, capacityOf, hpMaxOf, modOf } from '../data/game.js';
+import { MARCADORES, weightOf, capacityOf, hpMaxOf, modOf, attrTotal } from '../data/game.js';
 
 export const fmtKg = (n) => `${Math.round(n * 100) / 100} kg`;
 
@@ -103,4 +103,4 @@ export function woundsList(state, { onRemove } = {}) {
     onRemove ? h('button', { class: 'icon-btn', type: 'button', onclick: () => onRemove(x.id), title: 'Quitar herida' }, icon('x', 14)) : null)));
 }
 
-export const baseAC = (char) => 11 + Math.min(3, char.attrs && char.attrs.DES != null ? modOf(char.attrs.DES) : 0);
+export const baseAC = (char) => 11 + Math.min(3, attrTotal(char, 'DES') != null ? modOf(attrTotal(char, 'DES')) : 0);

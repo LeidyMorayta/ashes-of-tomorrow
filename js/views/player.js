@@ -5,7 +5,7 @@ import { B } from '../store/backend.js';
 import { S, myChar, charById, onChange, addCleanup, emit } from '../state.js';
 import { sheetView } from './sheet.js';
 import { itemForm, itemRow, backpackSummary, vitals, woundsList, baseAC } from './shared.js';
-import { PREGUNTAS, TRUCOS, DISTRITOS } from '../data/game.js';
+import { PREGUNTAS, TRUCOS, TRUCO_MEJORA, DISTRITOS, isUp, baseTrick } from '../data/game.js';
 
 const notice = (msg, ic = 'list') => h('div', { class: 'notice soft' }, icon(ic, 18), ' ', msg);
 const pageTitle = (t, sub) => h('div', { class: 'page-title' }, h('h1', null, t), sub ? h('p', { class: 'muted' }, sub) : null);
@@ -40,7 +40,7 @@ export function stableSheet(getChar, mode) {
       return;
     }
     none = false;
-    const ver = JSON.stringify([c.id, c.updatedAt, c.familia, c.locked, c.styleName, c.styleTrait, c.styleFlaw, c.hpMaxOverride, c.isTribute, c.faction, c.playerVisible]);
+    const ver = JSON.stringify([c.id, c.updatedAt, c.familia, c.locked, c.styleName, c.styleTrait, c.styleFlaw, c.hpMaxOverride, c.isTribute, c.faction, c.playerVisible, c.level, c.attrBonus, c.extraTricks]);
     if (el && el.isDirty && el.isDirty()) return;
     if (ver !== version) { version = ver; el = sheetView(c, mode); box.replaceChildren(el); }
   };
@@ -111,16 +111,25 @@ export function sessionPage() {
         h('p', { class: 'muted' }, 'Si encuentras una protección, anótala en tu mochila y pregúntale al DM qué CA te da.')));
       out.push(h('section', { class: 'card' }, h('h2', null, icon('pulse', 20), ' Heridas graves'), woundsList(st)));
       const used = st.tricksUsed || {};
+      const useBox = (key) => h('input', {
+        type: 'checkbox', checked: !!used[key],
+        onchange: async (e) => {
+          try { await B.db.update('states/' + c.id, { tricksUsed: { ...used, [key]: e.target.checked } }); }
+          catch (err) { toast('No se pudo guardar: ' + err.message, { kind: 'error' }); }
+        },
+      });
+      const trickRow = (key, name, desc, extra, up) => h('label', { class: 'trick' + (used[key] ? ' used' : '') + (up ? ' up' : '') }, useBox(key),
+        h('div', null, h('b', null, name, up ? h('span', { class: 'up-mark' }, ' ★') : null), h('small', null, desc), extra,
+          h('em', null, used[key] ? 'Usado: se recarga con un descanso corto.' : 'Disponible')));
       out.push(h('section', { class: 'card' }, h('h2', null, icon('flame', 20), ' Trucos de Arena'),
-        (c.tricks || []).length ? h('div', { class: 'trick-grid' }, c.tricks.map((t) => h('label', { class: 'trick' + (used[t] ? ' used' : '') },
-          h('input', {
-            type: 'checkbox', checked: !!used[t],
-            onchange: async (e) => {
-              try { await B.db.update('states/' + c.id, { tricksUsed: { ...used, [t]: e.target.checked } }); }
-              catch (err) { toast('No se pudo guardar: ' + err.message, { kind: 'error' }); }
-            },
-          }),
-          h('div', null, h('b', null, t), h('small', null, TRUCOS[t] || ''), h('em', null, used[t] ? 'Usado: se recarga con un descanso corto.' : 'Disponible'))))) : h('p', { class: 'muted' }, 'Aún no elegiste trucos en tu hoja.')));
+        (c.tricks || []).length ? h('div', { class: 'trick-grid' }, c.tricks.map((t) => {
+          const name = baseTrick(t); const up = isUp(t);
+          return trickRow(t, name, TRUCOS[name] || '', up ? h('small', { class: 'up-text' }, `★ ${TRUCO_MEJORA[name] || ''}`) : null, up);
+        })) : h('p', { class: 'muted' }, 'Aún no elegiste trucos en tu hoja.')));
+      if ((c.extraTricks || []).length) {
+        out.push(h('section', { class: 'card' }, h('h2', null, icon('torch', 20), ' Trucos especiales'),
+          h('div', { class: 'trick-grid' }, c.extraTricks.map((x) => trickRow('x:' + x.id, x.name, x.desc || '', x.origin ? h('small', { class: 'up-text' }, x.origin) : null)))));
+      }
       out.push(h('section', { class: 'card' }, h('h2', null, icon('star', 20), ' Momento de Gloria'),
         h('p', null, 'Una vez por sesión puedes convertir una tirada fallida en éxito. Pídeselo al DM en el momento justo.'),
         h('p', null, h('span', { class: 'badge ' + (st.gloryUsed ? 'warn' : 'ok') }, st.gloryUsed ? 'Ya usado esta sesión' : 'Disponible'))));

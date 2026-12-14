@@ -319,7 +319,7 @@ async function finishDay() {
   const fallen = tributes.filter((c) => S.states[c.id].status === 'muerto' && S.states[c.id].diedDay === d);
   const marks = { hunger: false, thirst: false, fatigue: false };
   const body = h('div', { class: 'form-stack' },
-    h('p', null, fallen.length ? `Esta noche aparecerán en el cielo: ${fallen.map((c) => c.name).join(', ')}.` : 'Nadie cayó hoy: se mostrará que no sonó ningún cañón.'),
+    h('p', null, fallen.length ? `Aparecerán en el cielo, con su música: ${fallen.map((c) => c.name).join(', ')}.` : 'Nadie cayó hoy: solo se mostrará “Y a la mañana siguiente…”, sin desfile de caídos.'),
     h('p', { class: 'muted' }, 'Opcional: sube estos marcadores +1 a todos los tributos vivos.'),
     h('div', { class: 'seg' }, [['hunger', 'Hambre'], ['thirst', 'Sed'], ['fatigue', 'Fatiga']].map(([k, l]) =>
       h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => { marks[k] = e.target.checked; } }), l))));
@@ -336,7 +336,7 @@ async function finishDay() {
       Object.keys(marks).forEach((k) => { if (marks[k]) patch[k] = Math.min(3, (st[k] || 0) + 1); });
       if (Object.keys(patch).length) await B.db.update('states/' + c.id, patch);
     }
-    await B.db.set('game/state', { day: d + 1, updatedAt: Date.now() });
+    await B.db.set('game/state', { day: d + 1, night: false, updatedAt: Date.now() });
     await B.db.add('events', {
       type: 'dayEnd', ts: Date.now(), day: d,
       fallen: fallen.map((c) => ({ name: c.name, alias: c.alias || '', district: c.district || 0, photo: c.photo || null })),
@@ -344,10 +344,26 @@ async function finishDay() {
   } catch (e) { toast('No se pudo finalizar el día: ' + e.message, { kind: 'error' }); }
 }
 
+// ---------- acción nocturna ----------
+async function startNight() {
+  const ok = await confirmBox('Los jugadores verán una pantalla negra con la frase “Algo pasa…” y música tensa, como si fuera a cambiar de día pero sin cambiarlo.\n\nMientras tanto puedes meter la acción de la noche. Cuando termines pulsa “Amanecer”: ahí sí cambia el día y, si cayó alguien, verán a los caídos.', { ok: 'Empezar la noche', title: 'Acción nocturna' });
+  if (!ok) return;
+  try { await B.db.set('game/state', { day: day(), night: true, updatedAt: Date.now() }); }
+  catch (e) { toast('No se pudo empezar la noche: ' + e.message, { kind: 'error' }); }
+}
+async function cancelNight() {
+  try { await B.db.set('game/state', { day: day(), night: false, updatedAt: Date.now() }); }
+  catch (e) { toast('No se pudo cancelar: ' + e.message, { kind: 'error' }); }
+}
+
 export function dmSessionPage() {
   return h('div', null,
     live(() => pageTitle(`Sesión · Día ${day()}`, 'Estado de todos los tributos. Los cambios llegan al instante a cada jugador.',
-      h('button', { class: 'btn primary', type: 'button', onclick: finishDay }, icon('hourglass', 18), ' Finalizar día'))),
+      h('button', { class: 'btn', type: 'button', onclick: startNight, disabled: !!S.game.night }, icon('moon', 18), ' Acción nocturna'),
+      h('button', { class: 'btn primary', type: 'button', onclick: finishDay }, icon('hourglass', 18), S.game.night ? ' Amanecer (finalizar día)' : ' Finalizar día'))),
+    live(() => S.game.night ? h('div', { class: 'night-banner' }, icon('moon', 28),
+      h('div', null, h('b', null, 'Es de noche.'), h('p', { class: 'muted' }, 'Los jugadores ven “Algo pasa…” con música tensa. Mete la acción y, cuando acabes, pulsa Amanecer.')),
+      h('button', { class: 'btn', type: 'button', onclick: cancelNight }, 'Cancelar noche')) : h('div')),
     live(() => {
       if (!S.ready) return h('p', { class: 'muted' }, 'Cargando…');
       const pending = S.items.filter((i) => i.status === 'pending');

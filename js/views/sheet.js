@@ -4,14 +4,16 @@ import { B } from '../store/backend.js';
 import { S } from '../state.js';
 import { resizePhoto } from '../ui/photo.js';
 import {
-  ATTRS, ARRAY_STD, modOf, fmtMod, PROF, SKILLS, FAMILIAS, FAMILIA_NAMES, TRUCOS, DISTRITOS,
+  ATTRS, ARRAY_STD, modOf, fmtMod, PROF, SKILLS, FAMILIAS, FAMILIA_NAMES, TRUCOS, TRUCO_MEJORA, DISTRITOS,
   GENEROS, effSaves, hpMaxOf, familiaOf,
+  BASE_TRICKS, MAX_TRICKS, levelOf, isUp, baseTrick, upTrick, trickLevel, trickPool, nextUnlock, trickProgress,
+  attrTotal, attrBonusOf,
 } from '../data/game.js';
 
 const PLAYER_KEYS = ['name', 'alias', 'age', 'gender', 'district', 'gamesYear', 'oficio', 'appearance', 'voice',
   'photo', 'attrs', 'skills', 'tricks', 'history', 'relations', 'updatedAt'];
 const DM_KEYS = [...PLAYER_KEYS, 'familia', 'hpMaxOverride', 'faction', 'isTribute', 'playerVisible', 'locked',
-  'styleName', 'styleTrait', 'styleFlaw', 'saves'];
+  'styleName', 'styleTrait', 'styleFlaw', 'saves', 'level', 'attrBonus', 'extraTricks'];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -22,6 +24,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
   const d = clone(char);
   d.attrs = d.attrs || {}; d.skills = d.skills || {}; d.saves = d.saves || {};
   d.tricks = d.tricks || []; d.relations = d.relations || {};
+  d.attrBonus = d.attrBonus || {}; d.extraTricks = d.extraTricks || [];
   const dm = mode === 'dm';
   const ro = mode === 'view' || (mode === 'player' && !!char.locked);
   let isDirty = false;
@@ -119,7 +122,9 @@ export function sheetView(char, mode, { onSaved } = {}) {
     );
     statsBox.replaceChildren(...ATTRS.map((a) => {
       const val = d.attrs[a.k];
-      const mod = val != null ? modOf(val) : null;
+      const bonus = attrBonusOf(d, a.k);
+      const total = attrTotal(d, a.k);
+      const mod = total != null ? modOf(total) : null;
       const usedElsewhere = new Set(Object.entries(d.attrs).filter(([k, v]) => k !== a.k && v != null).map(([, v]) => v));
       let ctl;
       if (dm) {
@@ -150,12 +155,19 @@ export function sheetView(char, mode, { onSaved } = {}) {
             onchange: (e) => { d.skills[s.n] = e.target.checked; drawStats(); markDirty(); },
           }), h('span', null, s.n), on ? h('em', null, fmtMod((mod ?? 0) + PROF)) : null);
       });
+      const bonusCtl = dm ? h('label', { class: 'bonus-ctl', title: 'Solo lo ves y lo cambias tú. Se suma a la característica.' },
+        h('span', null, 'Bono del DM'),
+        h('input', {
+          type: 'number', class: 'num', min: 0, max: 10, value: bonus || '', placeholder: '0',
+          onchange: (e) => { const n = Number(e.target.value) || 0; if (n) d.attrBonus[a.k] = n; else delete d.attrBonus[a.k]; drawStats(); drawDerived(); markDirty(); },
+        })) : (bonus ? h('span', { class: 'bonus-chip', title: 'Mejora que te dio el DM' }, icon('star', 14), ` +${bonus} del DM${total != null ? ` · total ${total}` : ''}`) : null);
       return h('div', { class: 'attr-card' },
         h('div', { class: 'attr-head' },
           h('span', { class: 'attr-ico' }, icon(a.i || 'star', 22)),
           h('div', null, h('b', { class: 'sigla' }, a.k), h('small', null, a.n)),
           ctl, h('div', { class: 'mod' + (mod == null ? ' empty' : '') }, mod == null ? '—' : fmtMod(mod))),
         h('p', { class: 'attr-desc' }, a.d),
+        bonusCtl,
         saveBox,
         skills.length ? h('div', { class: 'skills' }, skills) : h('p', { class: 'muted small' }, dm ? 'Sin habilidades propias.' : f ? 'Tu Familia no usa habilidades de esta característica.' : 'Verás aquí tus habilidades cuando tengas Familia.'));
     }));
@@ -187,6 +199,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
     derivedBox.replaceChildren(
       h('div', { class: 'stat' }, icon('heart', 26), h('small', null, 'PG máximos'), h('b', null, hp == null ? '—' : String(hp)), h('em', null, hp == null ? 'Cuando el DM te dé Familia' : '')),
       h('div', { class: 'stat' }, icon('star', 26), h('small', null, 'Bono de competencia'), h('b', null, `+${PROF}`)),
+      h('div', { class: 'stat' }, icon('crown', 26), h('small', null, 'Nivel'), h('b', null, String(levelOf(d))), h('em', null, 'Lo sube el DM')),
       h('div', { class: 'stat wide' }, icon(dist ? dist.icon : 'laurel', 34), h('div', null, h('small', null, dist ? `Rasgo del Distrito ${dist.n} · ${dist.name}` : 'Rasgo de distrito'),
         h('b', { class: 'trait' }, dist ? dist.rasgo : 'Elige tu distrito.'))),
     );
@@ -196,30 +209,88 @@ export function sheetView(char, mode, { onSaved } = {}) {
 
   // ---------- trucos ----------
   const tricksBox = h('div', { class: 'tricks' });
+  function trickCard(t, { learned, canLearn, canUp }) {
+    const name = baseTrick(t); const up = isUp(t); const lv = trickLevel(name);
+    const toggle = (e) => {
+      const on = e.target.checked;
+      if (on) d.tricks = [...d.tricks, name];
+      else d.tricks = d.tricks.filter((x) => baseTrick(x) !== name);
+      drawTricks(); markDirty();
+    };
+    const setUp = (v) => { d.tricks = d.tricks.map((x) => (baseTrick(x) === name ? (v ? upTrick(name) : name) : x)); drawTricks(); markDirty(); };
+    return h('label', { class: 'trick' + (learned ? ' on' : '') + (up ? ' up' : '') },
+      h('input', { type: 'checkbox', checked: learned, disabled: ro || (!learned && !canLearn), onchange: toggle, 'aria-label': name }),
+      h('div', null,
+        h('b', null, name, up ? h('span', { class: 'up-mark', title: 'Mejorado' }, ' ★') : null, lv > 3 ? h('span', { class: 'lv-tag' }, `Nivel ${lv}`) : null),
+        h('small', null, TRUCOS[name] || ''),
+        up ? h('em', { class: 'up-text' }, `★ Mejorado: ${TRUCO_MEJORA[name] || ''}`) : null,
+        learned && !ro ? h('div', { class: 'trick-actions' },
+          up
+            ? h('button', { type: 'button', class: 'btn tiny ghost', onclick: () => setUp(false) }, 'Quitar mejora')
+            : h('button', { type: 'button', class: 'btn tiny', disabled: !canUp, title: canUp ? '' : 'No te queda una elección de nivel', onclick: () => setUp(true) }, icon('star', 12), ' Mejorar')) : null));
+  }
   function drawTricks() {
     const f = familiaOf(d);
-    const pool = f ? f.tricks : (dm ? Object.keys(TRUCOS) : []);
-    if (!pool.length) {
-      tricksBox.replaceChildren(h('p', { class: 'muted' }, 'Cuando el DM te asigne Familia verás aquí 5 trucos para elegir 3 (arriba tienes la lista de todas las Familias).'));
+    const lvl = levelOf(d);
+    const learnedBases = d.tricks.map(baseTrick);
+    const pool = f ? trickPool(f, lvl) : (dm ? Object.keys(TRUCOS) : []);
+    const list = [...pool, ...learnedBases.filter((n) => !pool.includes(n))];
+    if (!list.length) {
+      tricksBox.replaceChildren(h('p', { class: 'muted' }, 'Cuando el DM te asigne Familia verás aquí tus trucos para elegir (arriba tienes la lista de todas las Familias).'));
       return;
     }
+    const pr = trickProgress(d);
+    const freeBase = d.tricks.length < BASE_TRICKS;
+    const canLearn = dm || freeBase || (pr.left > 0 && d.tricks.length < MAX_TRICKS);
+    const canUp = dm || pr.left > 0;
+    const next = f ? nextUnlock(f, lvl) : null;
+    const resumen = dm
+      ? h('p', { class: 'muted' }, `Nivel ${lvl} · Trucos: ${d.tricks.length} (el jugador llega a un máximo de ${MAX_TRICKS}).`)
+      : h('div', { class: 'trick-summary' },
+        h('span', { class: 'badge gold' }, `Nivel ${lvl}`),
+        h('span', null, freeBase ? ` Elige ${BASE_TRICKS - d.tricks.length} truco${BASE_TRICKS - d.tricks.length === 1 ? '' : 's'} para empezar.` : ` Trucos aprendidos: ${d.tricks.length} de ${MAX_TRICKS}.`),
+        pr.picks > 0 ? h('span', { class: pr.left > 0 ? 'good' : 'muted' }, pr.left > 0 ? ` · Tienes ${pr.left} elección${pr.left === 1 ? '' : 'es'} de nivel: aprende un truco nuevo O mejora uno (no las dos).` : ` · Ya usaste tus ${pr.picks} elección${pr.picks === 1 ? '' : 'es'} de nivel.`) : h('span', { class: 'muted' }, ' · Al nivel 5 podrás aprender uno nuevo o mejorar uno.'));
     tricksBox.replaceChildren(
-      h('p', { class: 'muted' }, dm ? `Elegidos: ${d.tricks.length}` : `Elige 3 de ${pool.length} · Elegidos: ${d.tricks.length} de 3`),
-      h('div', { class: 'trick-grid' }, pool.map((t) => {
-        const on = d.tricks.includes(t);
-        const disabled = ro || (!on && !dm && d.tricks.length >= 3);
-        return h('label', { class: 'trick' + (on ? ' on' : '') },
-          h('input', {
-            type: 'checkbox', checked: on, disabled,
-            onchange: (e) => { d.tricks = e.target.checked ? [...d.tricks, t] : d.tricks.filter((x) => x !== t); drawTricks(); markDirty(); },
-          }),
-          h('div', null, h('b', null, t), h('small', null, TRUCOS[t] || '')));
-      })));
+      resumen,
+      h('div', { class: 'trick-grid' }, list.map((t) => {
+        const entry = d.tricks.find((x) => baseTrick(x) === t);
+        return trickCard(entry || t, { learned: !!entry, canLearn, canUp });
+      })),
+      next && !dm ? h('p', { class: 'muted small' }, icon('lock', 14), ` Se desbloquean más trucos al llegar al nivel ${next}.`) : null);
+  }
+  const extraBox = h('div', { class: 'extra-tricks' });
+  function drawExtra() {
+    const items = d.extraTricks;
+    const rows = items.map((x) => h('div', { class: 'trick on extra' },
+      h('span', { class: 'extra-ico' }, icon('torch', 20)),
+      h('div', null, h('b', null, x.name), x.origin ? h('span', { class: 'lv-tag' }, x.origin) : null, h('small', null, x.desc || '')),
+      dm ? h('button', { type: 'button', class: 'icon-btn', title: 'Quitar', onclick: () => { d.extraTricks = d.extraTricks.filter((y) => y.id !== x.id); drawExtra(); markDirty(); } }, icon('trash', 14)) : null));
+    let form = null;
+    if (dm) {
+      const nm = h('input', { type: 'text', placeholder: 'Nombre del truco' });
+      const og = h('input', { type: 'text', placeholder: 'Quién lo enseñó (opcional)' });
+      const ds = h('textarea', { rows: 2, placeholder: 'Qué hace' });
+      form = h('div', { class: 'extra-form' }, nm, og, ds,
+        h('button', {
+          type: 'button', class: 'btn small',
+          onclick: () => {
+            if (!nm.value.trim()) { toast('Ponle nombre al truco.', { kind: 'error' }); return; }
+            d.extraTricks = [...d.extraTricks, { id: Math.random().toString(36).slice(2, 8), name: nm.value.trim(), origin: og.value.trim(), desc: ds.value.trim() }];
+            drawExtra(); markDirty();
+          },
+        }, icon('plus', 14), ' Conceder truco especial'));
+    }
+    extraBox.replaceChildren(...rows, form);
+    extraSection.hidden = !dm && !items.length;
   }
   const tricks = h('section', { class: 'card' },
     h('h2', null, icon('flame', 20), ' Oficio y Trucos de Arena'),
-    h('p', { class: 'muted' }, 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Tu Familia te ofrece 5 y eliges 3.'),
+    h('p', { class: 'muted' }, 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Empiezas con 3 y, cada 5 niveles, eliges entre aprender uno nuevo (máximo 6) o mejorar uno que ya tienes.'),
     tricksBox);
+  const extraSection = h('section', { class: 'card' },
+    h('h2', null, icon('torch', 20), ' Trucos especiales'),
+    h('p', { class: 'muted' }, dm ? 'Trucos únicos que tú concedes (por ejemplo, enseñados por un NPC). No cuentan dentro de los 6 y solo los tiene quien tú elijas.' : 'Cosas que aprendiste de alguien en la arena. No cuentan dentro de tus 6 trucos.'),
+    extraBox);
 
   // ---------- estilo de victoria ----------
   const styleBox = h('section', { class: 'card' },
@@ -262,6 +333,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
       h('h2', null, icon('crown', 20), ' Controles del DM'),
       h('div', { class: 'form-grid' },
         field('Bando / tipo', h('input', { type: 'text', list: 'dl-faction', value: d.faction ?? '', oninput: (e) => { d.faction = e.target.value; markDirty(); } }), 'Escribe lo que quieras: Capitolio, Rebelde, Agente de la Paz…'),
+        field('Nivel del personaje', h('input', { type: 'number', min: 1, max: 20, value: levelOf(d), onchange: (e) => { d.level = Math.max(1, Math.min(20, Number(e.target.value) || 3)); drawTricks(); drawDerived(); markDirty(); } }), 'Empieza en 3. Cada 5 niveles gana una elección: truco nuevo o mejora.'),
         field('PG máximos (anular)', h('input', { type: 'number', value: d.hpMaxOverride ?? '', placeholder: 'Automático', onchange: (e) => { d.hpMaxOverride = e.target.value === '' ? null : Number(e.target.value); drawDerived(); markDirty(); } })),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!d.isTribute, onchange: (e) => { d.isTribute = e.target.checked; markDirty(); } }), 'Es tributo (tiene vida, sed, heridas y mochila; suena cañón al caer)'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!d.playerVisible, disabled: d.kind === 'pj', onchange: (e) => { d.playerVisible = e.target.checked; markDirty(); } }), 'Visible para los jugadores en “La mesa”'),
@@ -285,7 +357,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
     if (!f) m.push('Familia (la dicta el DM)');
     else {
       if (SKILLS.filter((s) => d.skills[s.n] && f.skills.includes(s.n)).length !== f.pick) m.push(`${f.pick} habilidades`);
-      if (d.tricks.length !== 3) m.push('3 trucos');
+      if (d.tricks.length < BASE_TRICKS) m.push(`${BASE_TRICKS} trucos`);
     }
     return m;
   }
@@ -320,8 +392,8 @@ export function sheetView(char, mode, { onSaved } = {}) {
   const saveBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => save(saveBtn) }, icon('check', 18), ' Guardar hoja');
   const bar = ro ? null : h('div', { class: 'savebar' }, statusMsg, saveBtn);
 
-  root.append(...[notices, identity, famPreview, stats, fixed, tricks, styleBox, story, dmPanel, checklist, bar].filter(Boolean));
-  drawStats(); drawDerived(); drawTricks(); drawChecklist();
+  root.append(...[notices, identity, famPreview, stats, fixed, tricks, extraSection, styleBox, story, dmPanel, checklist, bar].filter(Boolean));
+  drawStats(); drawDerived(); drawTricks(); drawExtra(); drawChecklist();
   root.isDirty = () => isDirty;
   return root;
 }
