@@ -40,32 +40,32 @@ export const SKILLS = [
 // Familias de oficio: lo mecánico que da el oficio del personaje.
 export const FAMILIAS = {
   Combatiente: {
-    ejemplos: 'soldado, cantero, minero', die: 10, saves: ['FUE', 'CON'], pick: 2,
-    skills: ['Atletismo', 'Intimidación', 'Supervivencia', 'Percepción'],
-    tricks: ['Segundo aliento', 'Ignorar el dolor', 'Carga', 'Guardia férrea'],
+    ejemplos: 'soldado, cantero, minero', die: 10, saves: ['FUE', 'CON'], pick: 4,
+    skills: ['Atletismo', 'Intimidación', 'Supervivencia', 'Percepción', 'Acrobacias', 'Medicina'],
+    tricks: ['Segundo aliento', 'Ignorar el dolor', 'Carga', 'Guardia férrea', 'Coraza de adrenalina'],
   },
   Sigiloso: {
     ejemplos: 'contrabandista, tejedor, mensajero', die: 8, saves: ['DES', 'INT'], pick: 4,
     skills: ['Sigilo', 'Juego de manos', 'Engaño', 'Acrobacias', 'Percepción', 'Investigación'],
-    tricks: ['Desaparecer', 'Golpe sucio', 'Distracción', 'Pies ligeros'],
+    tricks: ['Desaparecer', 'Golpe sucio', 'Distracción', 'Pies ligeros', 'Sombra fugaz'],
   },
   Cazador: {
-    ejemplos: 'pescador, leñador, ganadero', die: 8, saves: ['FUE', 'DES'], pick: 3,
-    skills: ['Supervivencia', 'Trato con animales', 'Percepción', 'Sigilo', 'Naturaleza'],
-    tricks: ['Marca de presa', 'Disparo certero', 'Silencio de bosque', 'Instinto'],
+    ejemplos: 'pescador, leñador, ganadero', die: 8, saves: ['FUE', 'DES'], pick: 4,
+    skills: ['Supervivencia', 'Trato con animales', 'Percepción', 'Sigilo', 'Naturaleza', 'Acrobacias'],
+    tricks: ['Marca de presa', 'Disparo certero', 'Silencio de bosque', 'Instinto', 'Trampa de lazo'],
   },
   Técnico: {
-    ejemplos: 'ingeniero, electricista, mecánico', die: 8, saves: ['INT', 'CON'], pick: 3,
-    skills: ['Mecanismos', 'Investigación', 'Juego de manos', 'Percepción'],
-    tricks: ['Trampa improvisada', 'Desarmar', 'Señuelo', 'Reparación de campo'],
+    ejemplos: 'ingeniero, electricista, mecánico', die: 8, saves: ['INT', 'CON'], pick: 4,
+    skills: ['Mecanismos', 'Investigación', 'Juego de manos', 'Percepción', 'Naturaleza', 'Historia de los Juegos'],
+    tricks: ['Trampa improvisada', 'Desarmar', 'Señuelo', 'Reparación de campo', 'Sobrecarga'],
   },
   Sanador: {
-    ejemplos: 'médico, herbolario, agricultor', die: 8, saves: ['SAB', 'CON'], pick: 3,
-    skills: ['Medicina', 'Naturaleza', 'Perspicacia', 'Supervivencia'],
-    tricks: ['Primeros auxilios', 'Antídoto', 'Diagnóstico', 'Calmar'],
+    ejemplos: 'médico, herbolario, agricultor', die: 8, saves: ['SAB', 'CON'], pick: 4,
+    skills: ['Medicina', 'Naturaleza', 'Perspicacia', 'Supervivencia', 'Percepción', 'Persuasión'],
+    tricks: ['Primeros auxilios', 'Antídoto', 'Diagnóstico', 'Calmar', 'Hierbas de emergencia'],
   },
   Líder: {
-    ejemplos: 'estratega, estilista, capataz', die: 8, saves: ['CAR', 'SAB'], pick: 3,
+    ejemplos: 'estratega, estilista, capataz', die: 8, saves: ['CAR', 'SAB'], pick: 4,
     skills: ['Persuasión', 'Engaño', 'Perspicacia', 'Interpretación', 'Política', 'Intimidación'],
     tricks: ['Plan maestro', 'Golpe de efecto', 'Voz de mando', 'Mentira bonita', 'Discurso'],
   },
@@ -98,6 +98,11 @@ export const TRUCOS = {
   'Golpe de efecto': 'Tu acción llama la atención del público: el DM te da +1 de Atención.',
   'Voz de mando': 'Un aliado repite una tirada.',
   'Mentira bonita': 'Ventaja en un engaño.',
+  'Coraza de adrenalina': 'Hasta el final de tu siguiente turno, todo el daño que recibes se reduce en 3.',
+  'Sombra fugaz': 'Después de atacar sin ser visto, te mueves la mitad de tu velocidad sin provocar ataques de oportunidad.',
+  'Trampa de lazo': 'En 1 minuto escondes una trampa de lazo: quien la pise queda inmovilizado hasta superar una prueba de FUE.',
+  'Sobrecarga': 'Fuerzas un mecanismo o arma eléctrica: tu siguiente ataque con él hace +1d6 de daño.',
+  'Hierbas de emergencia': 'Preparas un remedio que da 1d6 PG temporales a un aliado.',
   'Discurso': 'Terminas los efectos de miedo en tus aliados.',
 };
 

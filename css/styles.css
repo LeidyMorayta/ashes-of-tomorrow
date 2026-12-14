@@ -271,6 +271,14 @@ label.inline { display: inline-flex; align-items: center; gap: .4rem; font-size:
 .save-status { margin-right: auto; font-size: .85rem; color: var(--muted); }
 .save-status.warn { color: #c2780f; font-weight: 600; }
 
+/* Vista previa de Familias */
+.fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
+.fam { border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); padding: .2rem .9rem; }
+.fam summary { cursor: pointer; padding: .6rem 0; list-style: none; }
+.fam summary::-webkit-details-marker { display: none; }
+.fam[open] { border-color: var(--accent); background: var(--accent-soft); }
+.fam p { margin: .2rem 0 .6rem; font-size: .92rem; }
+
 /* ============ Sesión, marcadores, mochila ============ */
 .vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .9rem; }
 .vital { background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; padding: .9rem; }

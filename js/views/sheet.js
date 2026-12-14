@@ -109,12 +109,12 @@ export function sheetView(char, mode, { onSaved } = {}) {
   const statsHelp = h('div', { class: 'help-row' });
   function drawStats() {
     const f = familiaOf(d);
-    const chosen = SKILLS.filter((s) => d.skills[s.n]).length;
+    const chosen = SKILLS.filter((s) => d.skills[s.n] && (dm || (f && f.skills.includes(s.n)))).length;
     const saves = effSaves(d);
     statsHelp.replaceChildren(
       h('span', null, h('b', null, 'Bono de competencia: '), `+${PROF}`),
-      h('span', null, h('b', null, 'Habilidades marcadas: '), f && !dm ? `${chosen} de ${f.pick}` : String(chosen)),
-      mode === 'player' ? h('span', { class: 'muted' }, 'Reparte 15, 14, 13, 12, 10 y 8, uno en cada característica. Marca solo lo que tu Familia te da.') : null,
+      h('span', null, h('b', null, 'Habilidades elegidas: '), f && !dm ? `${chosen} de ${f.pick}` : String(chosen)),
+      mode === 'player' ? h('span', { class: 'muted' }, 'Reparte 15, 14, 13, 12, 10 y 8, uno en cada característica. Después elige tus habilidades: solo ves las de tu Familia.') : null,
       h('span', { class: 'mod-table muted' }, 'Valor → Mod:  8 = −1 · 10 = 0 · 12-13 = +1 · 14-15 = +2'),
     );
     statsBox.replaceChildren(...ATTRS.map((a) => {
@@ -139,7 +139,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
           type: 'checkbox', checked: !!saves[a.k], disabled: ro || !dm || (f && f.saves.includes(a.k)),
           onchange: (e) => { d.saves[a.k] = e.target.checked; drawStats(); markDirty(); },
         }), 'Salvación');
-      const skills = SKILLS.filter((s) => s.a === a.k).map((s) => {
+      const skills = SKILLS.filter((s) => s.a === a.k && (dm || (f && f.skills.includes(s.n)))).map((s) => {
         const on = !!d.skills[s.n];
         const allowed = dm || (f && f.skills.includes(s.n));
         const full = !dm && f && chosen >= f.pick;
@@ -157,13 +157,27 @@ export function sheetView(char, mode, { onSaved } = {}) {
           ctl, h('div', { class: 'mod' + (mod == null ? ' empty' : '') }, mod == null ? '—' : fmtMod(mod))),
         h('p', { class: 'attr-desc' }, a.d),
         saveBox,
-        skills.length ? h('div', { class: 'skills' }, skills) : h('p', { class: 'muted small' }, 'Sin habilidades propias.'));
+        skills.length ? h('div', { class: 'skills' }, skills) : h('p', { class: 'muted small' }, dm ? 'Sin habilidades propias.' : f ? 'Tu Familia no usa habilidades de esta característica.' : 'Verás aquí tus habilidades cuando tengas Familia.'));
     }));
   }
 
   const stats = h('section', { class: 'card' },
     h('h2', null, icon('dice', 20), ' Características, salvaciones y habilidades'),
+    h('p', { class: 'muted' }, 'Las HABILIDADES son en qué eres bueno de forma permanente: si la tienes marcada, sumas +2 cada vez que la tiras (Sigilo, Medicina, Persuasión…). Eliges 4 de las que ofrece tu Familia. La SALVACIÓN de cada característica aparece siempre; las dos de tu Familia ya vienen marcadas.'),
     statsHelp, statsBox);
+
+  // Si aún no tiene Familia, el jugador ve qué ofrece cada una.
+  const famPreview = (dm || familiaOf(d)) ? null : h('section', { class: 'card' },
+    h('h2', null, icon('list', 20), ' Las Familias de oficio'),
+    h('p', { class: 'muted' }, 'Tu DM te asignará una Familia según tu oficio. Mientras tanto, esto es lo que ofrece cada una: 4 habilidades a elegir y 3 trucos a elegir.'),
+    h('div', { class: 'fam-grid' }, FAMILIA_NAMES.map((n) => {
+      const x = FAMILIAS[n];
+      return h('details', { class: 'fam' },
+        h('summary', null, h('b', null, n), h('small', null, ` · ${x.ejemplos}`)),
+        h('p', null, h('b', null, 'Salvaciones: '), x.saves.join(', ')),
+        h('p', null, h('b', null, `Habilidades (eliges ${x.pick}): `), x.skills.join(', ')),
+        h('p', null, h('b', null, 'Trucos (eliges 3): '), x.tricks.join(', ')));
+    })));
 
   // ---------- números fijos ----------
   const derivedBox = h('div', { class: 'derived' });
@@ -186,11 +200,11 @@ export function sheetView(char, mode, { onSaved } = {}) {
     const f = familiaOf(d);
     const pool = f ? f.tricks : (dm ? Object.keys(TRUCOS) : []);
     if (!pool.length) {
-      tricksBox.replaceChildren(h('p', { class: 'muted' }, 'Cuando el DM te asigne Familia podrás elegir 3 Trucos de Arena.'));
+      tricksBox.replaceChildren(h('p', { class: 'muted' }, 'Cuando el DM te asigne Familia verás aquí 5 trucos para elegir 3 (arriba tienes la lista de todas las Familias).'));
       return;
     }
     tricksBox.replaceChildren(
-      h('p', { class: 'muted' }, dm ? `Elegidos: ${d.tricks.length}` : `Elige 3 · Elegidos: ${d.tricks.length} de 3`),
+      h('p', { class: 'muted' }, dm ? `Elegidos: ${d.tricks.length}` : `Elige 3 de ${pool.length} · Elegidos: ${d.tricks.length} de 3`),
       h('div', { class: 'trick-grid' }, pool.map((t) => {
         const on = d.tricks.includes(t);
         const disabled = ro || (!on && !dm && d.tricks.length >= 3);
@@ -204,7 +218,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
   }
   const tricks = h('section', { class: 'card' },
     h('h2', null, icon('flame', 20), ' Oficio y Trucos de Arena'),
-    h('p', { class: 'muted' }, 'Cada truco se usa una vez por descanso corto. Lo que gastes se marca en la pestaña Sesión.'),
+    h('p', { class: 'muted' }, 'Los TRUCOS son poderes activos, distintos de las habilidades: cada uno se usa una vez por descanso corto y lo que gastes se marca en la pestaña Sesión. Tu Familia te ofrece 5 y eliges 3.'),
     tricksBox);
 
   // ---------- estilo de victoria ----------
@@ -270,7 +284,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
     if (!d.history) m.push('historia oficial');
     if (!f) m.push('Familia (la dicta el DM)');
     else {
-      if (SKILLS.filter((s) => d.skills[s.n]).length !== f.pick) m.push(`${f.pick} habilidades`);
+      if (SKILLS.filter((s) => d.skills[s.n] && f.skills.includes(s.n)).length !== f.pick) m.push(`${f.pick} habilidades`);
       if (d.tricks.length !== 3) m.push('3 trucos');
     }
     return m;
@@ -306,7 +320,7 @@ export function sheetView(char, mode, { onSaved } = {}) {
   const saveBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => save(saveBtn) }, icon('check', 18), ' Guardar hoja');
   const bar = ro ? null : h('div', { class: 'savebar' }, statusMsg, saveBtn);
 
-  root.append(...[notices, identity, stats, fixed, tricks, styleBox, story, dmPanel, checklist, bar].filter(Boolean));
+  root.append(...[notices, identity, famPreview, stats, fixed, tricks, styleBox, story, dmPanel, checklist, bar].filter(Boolean));
   drawStats(); drawDerived(); drawTricks(); drawChecklist();
   root.isDirty = () => isDirty;
   return root;
