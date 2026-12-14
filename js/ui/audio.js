@@ -140,43 +140,41 @@ export function fallenTheme() {
   };
 }
 
-// ---------- música tensa de la noche ----------
+// ---------- música de la noche: suspenso suave ("¿y ahora qué?"), nada de terror ----------
 export function tensionTheme() {
   if (!audioReady()) return { stop() {} };
   musicOn++;
-  const bus = makeBus(1);
+  const bus = makeBus(0.9);
   const stopables = [];
-  const osc = (type, freq, gain, cutoff) => {
-    const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff;
+  const pad = (freq, gain) => {
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
     const g = ctx.createGain(); g.gain.value = gain;
-    o.connect(f); f.connect(g); g.connect(bus); o.start(); stopables.push(o); return { o, g };
+    o.connect(f); f.connect(g); g.connect(bus); o.start(); stopables.push(o);
+    return g;
   };
-  // zumbido grave disonante (tritono) que respira
-  osc('sawtooth', 55, 0.13, 220); osc('sawtooth', 58.1, 0.11, 220); osc('sawtooth', 77.8, 0.05, 260);
-  const hi = osc('triangle', 233.1, 0.03, 1200); osc('triangle', 329.6, 0.02, 1200);
-  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.18; const lg = ctx.createGain(); lg.gain.value = 0.025;
-  lfo.connect(lg); lg.connect(hi.g.gain); lfo.start(); stopables.push(lfo);
-  // viento que sube
-  const len = ctx.sampleRate * 6; const buf = ctx.createBuffer(1, len, ctx.sampleRate); const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const ns = ctx.createBufferSource(); ns.buffer = buf; ns.loop = true;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 4; bp.frequency.value = 400;
-  const sweep = ctx.createOscillator(); sweep.frequency.value = 0.08; const sg = ctx.createGain(); sg.gain.value = 300; sweep.connect(sg); sg.connect(bp.frequency); sweep.start(); stopables.push(sweep);
-  const ng = ctx.createGain(); ng.gain.value = 0.05; ns.connect(bp); bp.connect(ng); ng.connect(bus); ns.start(); stopables.push(ns);
-  // latido que se acelera poco a poco
-  let gap = 1.15; let alive = true; let timer = null;
-  const beat = () => {
+  // colchón cálido y abierto (La - Mi - Si): queda "en el aire", sin resolver
+  const g1 = pad(110, 0.07); pad(164.81, 0.05); const g3 = pad(246.94, 0.035);
+  // respiración lenta del colchón
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.12;
+  const lg = ctx.createGain(); lg.gain.value = 0.03; lfo.connect(lg); lg.connect(g3.gain); lg.connect(g1.gain); lfo.start(); stopables.push(lfo);
+  // notas suaves que suben y se quedan suspendidas
+  const arp = [220, 261.63, 329.63, 392, 329.63, 261.63, 246.94, 293.66, 329.63, 440];
+  let i = 0; let alive = true; let timer = null;
+  const tick = () => {
     if (!alive) return;
-    thump(0, { gain: 0.9, f0: 70, f1: 36, dur: 0.35, bus });
-    thump(0.22, { gain: 0.6, f0: 62, f1: 34, dur: 0.3, bus });
-    gap = Math.max(0.62, gap - 0.012);
-    timer = setTimeout(beat, gap * 1000);
+    const f = arp[i % arp.length]; i++;
+    voice(f, 0, 1.9, { type: 'sine', gain: 0.055, cutoff: 1800, attack: 0.04, bus });
+    if (i % arp.length === 0) voice(f * 1.5, 0.1, 3, { type: 'sine', gain: 0.03, cutoff: 1800, attack: 0.3, bus });
+    timer = setTimeout(tick, 900);
   };
-  beat();
+  tick();
+  // un golpe grave muy suave cada tanto, como un "ojo" a lo lejos
+  thump(0.4, { gain: 0.25, f0: 60, f1: 36, dur: 0.7, bus });
+  const hit = setInterval(() => { if (alive) thump(0, { gain: 0.22, f0: 60, f1: 36, dur: 0.7, bus }); }, 7200);
   return {
     stop() {
-      if (!alive) return; alive = false; clearTimeout(timer);
+      if (!alive) return; alive = false; clearTimeout(timer); clearInterval(hit);
       fadeOut(bus, 1.4); musicOn = Math.max(0, musicOn - 1);
       setTimeout(() => stopables.forEach((o) => { try { o.stop(); } catch (e) { /* ya parado */ } }), 1800);
     },
@@ -187,11 +185,5 @@ export function chime() {
   if (!audioReady()) return false;
   voice(659.25, 0, 1.6, { type: 'sine', gain: 0.1, cutoff: 6000, attack: 0.05 });
   voice(987.77, 0.08, 1.4, { type: 'sine', gain: 0.05, cutoff: 6000, attack: 0.05 });
-  return true;
-}
-
-export function dawn() {
-  if (!audioReady()) return false;
-  [392, 523.25, 659.25].forEach((f, i) => voice(f, i * 0.18, 2.6, { type: 'triangle', gain: 0.09, cutoff: 4000, attack: 0.15 }));
   return true;
 }

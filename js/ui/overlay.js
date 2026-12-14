@@ -1,6 +1,6 @@
 // Efectos a pantalla completa: cañonazo, noche con algo que pasa y desfile de tributos caídos.
 import { h, icon, toast } from './dom.js';
-import { cannon, fallenTheme, tensionTheme, chime, dawn, audioReady, musicPlaying, whenAudioReady } from './audio.js';
+import { cannon, fallenTheme, tensionTheme, audioReady, musicPlaying, whenAudioReady } from './audio.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,9 +28,9 @@ export function showNight() {
   const close = h('button', { class: 'btn ghost night-close', type: 'button' }, 'Cerrar');
   back.append(h('div', { class: 'sky' }), h('div', { class: 'sky sky2' }), h('div', { class: 'night-pulse' }),
     h('div', { class: 'night-stage' },
-      h('div', { class: 'night-eye' }, icon('eye', 54)),
+      h('div', { class: 'night-eye' }, icon('moonstar', 54)),
       h('h2', { class: 'night-title' }, 'Algo pasa…'),
-      h('p', null, 'Silencio. No te muevas.')),
+      h('p', null, 'El día aún no termina.')),
     close);
   document.body.append(back);
   requestAnimationFrame(() => back.classList.add('in'));
@@ -100,7 +100,6 @@ export async function showDayEnd(ev) {
       await sleep(600);
     }
     if (!aborted) {
-      whenAudioReady(() => { if (!aborted) dawn(); });
       await show(h('div', { class: 'fall-card title dawn-card' }, icon('sunrise', 64),
         h('h2', null, 'Y a la mañana siguiente…'), h('p', null, `Día ${ev.day + 1}`)), 4200);
     }
